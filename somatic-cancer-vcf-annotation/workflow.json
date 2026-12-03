@@ -1,0 +1,392 @@
+{
+  "id": "somatic-cancer-vcf-annotation-linux",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the somatic variant call file, tumor/sample metadata, genome annotation resources, cancer annotation resources, and optional target-region/pathway files needed to annotate and prioritize cancer variants. The inputs are saved to input.json and used by downstream nodes to validate the VCF, normalize variants, annotate consequences, add cancer/population evidence, estimate tumor-level summaries, prioritize clinically or biologically relevant variants, and build the final report.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "SOMATIC_VCF": {
+          "value": "input/variants/somatic_variants.vcf",
+          "description": "Somatic SNV/short-indel VCF produced by a variant caller such as Mutect2, Strelka2, VarScan, or similar. Can contain one or more tumor samples, ideally with genotype-level fields such as GT, AD, DP, AF, or caller-specific allele-depth fields."
+        },
+        "SAMPLE_METADATA": {
+          "value": "input/sample_metadata.tsv",
+          "description": "Tabular metadata describing tumor samples and, if available, matched normal samples. Should include sample IDs matching the VCF, patient/case ID, sample role, tumor type, and optional purity or specimen information."
+        },
+        "GENOME_FASTA": {
+          "value": "input/reference/genome.fa",
+          "description": "Reference genome FASTA used to validate contigs and, when needed, derive sequence context for mutation spectrum summaries. Must match the assembly used by the VCF."
+        },
+        "GENE_ANNOTATION_GTF": {
+          "value": "input/reference/annotation.gtf",
+          "description": "Gene/transcript annotation file used to assign variants to genes, transcripts, exons, CDS, UTRs, splice regions, and nearby genes."
+        },
+        "GENOME_ASSEMBLY": {
+          "value": "hg38",
+          "description": "Genome assembly label used to check that the VCF and annotation resources are compatible."
+        },
+        "POPULATION_FREQUENCIES": {
+          "value": "input/reference/population_frequencies.tsv",
+          "description": "Population allele-frequency table, gnomAD-like or project-specific, used to flag common variants and possible germline contamination."
+        },
+        "CANCER_GENE_TABLE": {
+          "value": "input/reference/cancer_genes.tsv",
+          "description": "Cancer gene reference table listing known oncogenes, tumor suppressors, fusion genes, DNA repair genes, or cancer predisposition genes, with optional tumor-type relevance."
+        },
+        "CANCER_VARIANT_ANNOTATIONS": {
+          "value": "input/reference/cancer_variant_annotations.tsv",
+          "description": "Cancer-specific variant evidence table, COSMIC/CIViC/OncoKB-like, containing known hotspots, pathogenicity, recurrence, actionability, resistance, diagnostic, prognostic, or predictive evidence."
+        },
+        "TARGET_REGIONS_BED": {
+          "value": "input/reference/target_regions.bed",
+          "description": "Optional BED file describing panel, exome, or callable target regions. Used for target-overlap checks and approximate mutation burden denominator."
+        },
+        "GENE_SETS": {
+          "value": "input/reference/cancer_gene_sets.gmt",
+          "description": "Optional GMT file with cancer pathways or gene sets for pathway-level summaries of prioritized genes."
+        }
+      }
+    },
+    {
+      "id": "node_1784536363645",
+      "name": "Validate Somatic VCF Inputs",
+      "description": "Validates the somatic cancer VCF workflow inputs before annotation. It checks that the VCF, sample metadata, genome FASTA, gene annotation, population frequencies, cancer gene table, cancer variant annotations, target regions, and gene sets are present and readable; verifies VCF structure, sample matching, tumor/normal metadata, variant records, FILTER status, allele formats, and resource-table columns; then writes validation reports and input summaries for downstream somatic annotation nodes.",
+      "kind": "script",
+      "path": "template_code/validate_somatic_vcf_inputs.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784536461430",
+      "name": "Check Somatic Annotation Resources",
+      "description": "Checks that all somatic cancer annotation resources are present, readable, and internally usable. It summarizes the genome FASTA, gene/transcript annotation, population-frequency table, cancer gene table, cancer variant evidence table, target regions, and cancer gene sets. It also writes cleaned resource tables and a manifest that downstream nodes can use for consequence annotation, cancer annotation, mutation burden summaries, prioritization, and final reporting.",
+      "kind": "script",
+      "path": "template_code/check_somatic_annotation_resources.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537020340",
+      "name": "Normalize and Split Variants",
+      "description": "Normalizes the somatic VCF into a downstream-friendly variant table. It resolves the validated VCF path, splits multiallelic records into one row per ALT allele, minimally trims shared REF/ALT sequence, remaps genotype and allele-depth fields for each split allele, summarizes tumor and normal evidence, writes a normalized split VCF, and exports per-variant and per-sample evidence tables for cancer annotation and prioritization.",
+      "kind": "script",
+      "path": "template_code/normalize_and_split_variants.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537382381",
+      "name": "Prepare Tumor Sample Metadata",
+      "description": "Cleans and standardizes the somatic cancer sample metadata after input validation. It verifies unique sample IDs, normalizes tumor/normal roles, checks patient-level tumor-normal pairing, validates optional purity and ploidy values, writes prepared tumor and normal metadata tables, and creates a tumor-normal pairing table for downstream tumor evidence annotation, QC, and prioritization.",
+      "kind": "script",
+      "path": "template_code/prepare_tumor_sample_metadata.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537082726",
+      "name": "Annotate Variant Consequences",
+      "description": "Annotates each normalized somatic variant with gene, transcript, genomic feature, coding-context, consequence, and predicted impact. It reads the split variant table from normalize_and_split_variants, checks overlaps against the GTF annotation, marks variants inside target regions, assigns rule-based consequences such as missense-like, frameshift-like, in-frame indel, intronic, splice-region, or intergenic, and writes consequence tables and summaries for downstream cancer annotation and prioritization.",
+      "kind": "script",
+      "path": "template_code/annotate_variant_consequences.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537121346",
+      "name": "Add Population and Cancer Annotations",
+      "description": "Adds population-frequency and cancer-specific annotations to each consequence-annotated somatic variant. It joins variants against the checked population-frequency table, cancer gene table, and cancer variant evidence table; flags common population variants, rare/absent variants, cancer genes, oncogenes, tumor suppressors, known or likely cancer driver annotations, actionability categories, and drug/evidence notes. It writes one enriched variant table plus match tables and summaries for downstream tumor evidence annotation and prioritization.",
+      "kind": "script",
+      "path": "template_code/add_population_and_cancer_annotations.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537427781",
+      "name": "Annotate Tumor Evidence",
+      "description": "Combines cancer-annotated variants with tumor-normal sample evidence. It reads per-sample genotype, depth, alternate-depth, and allele-fraction values from the normalized VCF outputs, matches tumor samples to their paired normal samples, flags tumor VAF support, matched-normal contamination, non-PASS caller filters, population/artifact signals, and cancer-driver evidence, then writes tumor-level somatic evidence tables for mutation burden summaries and variant prioritization.",
+      "kind": "script",
+      "path": "template_code/annotate_tumor_evidence.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537193131",
+      "name": "Mutation Burden and Spectrum Summary",
+      "description": "Computes per-sample somatic mutation burden and mutation-spectrum summaries from the high-confidence tumor variant evidence. It estimates mutation burden over the available target territory, summarizes SNV classes, Ti/Tv ratio, indel/SNV composition, optional trinucleotide contexts, and writes tables for downstream QC, plotting, and final reporting.",
+      "kind": "script",
+      "path": "template_code/mutation_burden_and_spectrum_summary.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537694678",
+      "name": "Prioritize Somatic Cancer Variants",
+      "description": "Ranks somatic variants by tumor evidence, predicted consequence, cancer-gene relevance, population frequency, known cancer annotation, and actionability. It writes a prioritized tumor-variant table, top candidate variants, actionable variants, per-sample and per-gene summaries, and an HTML report for downstream pathway summaries, plots, and final reporting.",
+      "kind": "script",
+      "path": "template_code/prioritize_somatic_cancer_variants.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537523139",
+      "name": "Somatic Variant QC Summary",
+      "description": "Summarizes somatic variant quality after tumor-evidence annotation. It reports VCF filter status, variant classes, tumor and normal allele fractions, depth support, high-confidence somatic calls, possible artifact flags, population-frequency flags, mutation burden summaries, and per-sample QC metrics. It writes tables and an HTML report for final review without removing variants.",
+      "kind": "script",
+      "path": "template_code/somatic_variant_qc_summary.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537721971",
+      "name": "Cancer Gene and Pathway Summary",
+      "description": "Aggregates prioritized somatic variants at gene and pathway level. It summarizes recurrently affected cancer genes, candidate driver genes, actionable genes, affected tumor samples, and performs simple over-representation testing against the provided cancer gene sets. Outputs gene-level tables, pathway enrichment results, and an HTML report.",
+      "kind": "script",
+      "path": "template_code/cancer_gene_and_pathway_summary.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537625399",
+      "name": "Plot Somatic VCF Results",
+      "description": "Creates visual summaries for the somatic VCF annotation workflow, including mutation burden, variant classes, substitution spectrum, priority tiers, top candidate cancer genes, pathway enrichment, and tumor allele-fraction/depth distributions. It writes SVG plots, a plot manifest, and an HTML plot index for the final report.",
+      "kind": "script",
+      "path": "template_code/plot_somatic_vcf_results.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1784537592815",
+      "name": "Final Somatic Cancer VCF Report Index",
+      "description": "Collects the main outputs from the somatic cancer VCF annotation workflow and writes a final HTML index plus JSON/TSV manifests. The report links validation, normalized variants, annotation resources, consequence/cancer annotations, tumor evidence, mutation burden, prioritized variants, gene/pathway summaries, QC tables, and plots.",
+      "kind": "script",
+      "path": "template_code/final_somatic_cancer_vcf_report_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1784536363645"
+    },
+    {
+      "from": "node_1784536363645",
+      "to": "node_1784536461430"
+    },
+    {
+      "from": "node_1784536363645",
+      "to": "node_1784537020340"
+    },
+    {
+      "from": "node_1784537020340",
+      "to": "node_1784537082726"
+    },
+    {
+      "from": "node_1784536461430",
+      "to": "node_1784537082726"
+    },
+    {
+      "from": "node_1784537082726",
+      "to": "node_1784537121346"
+    },
+    {
+      "from": "node_1784536461430",
+      "to": "node_1784537121346"
+    },
+    {
+      "from": "node_1784536461430",
+      "to": "node_1784537193131"
+    },
+    {
+      "from": "node_1784537020340",
+      "to": "node_1784537193131"
+    },
+    {
+      "from": "node_1784536363645",
+      "to": "node_1784537382381"
+    },
+    {
+      "from": "node_1784537382381",
+      "to": "node_1784537427781"
+    },
+    {
+      "from": "node_1784537121346",
+      "to": "node_1784537427781"
+    },
+    {
+      "from": "node_1784537427781",
+      "to": "node_1784537193131"
+    },
+    {
+      "from": "node_1784537427781",
+      "to": "node_1784537523139"
+    },
+    {
+      "from": "node_1784537193131",
+      "to": "node_1784537523139"
+    },
+    {
+      "from": "node_1784537020340",
+      "to": "node_1784537523139"
+    },
+    {
+      "from": "node_1784537193131",
+      "to": "node_1784537592815"
+    },
+    {
+      "from": "node_1784537523139",
+      "to": "node_1784537625399"
+    },
+    {
+      "from": "node_1784537625399",
+      "to": "node_1784537592815"
+    },
+    {
+      "from": "node_1784537193131",
+      "to": "node_1784537625399"
+    },
+    {
+      "from": "node_1784537427781",
+      "to": "node_1784537694678"
+    },
+    {
+      "from": "node_1784537694678",
+      "to": "node_1784537721971"
+    },
+    {
+      "from": "node_1784537694678",
+      "to": "node_1784537592815"
+    },
+    {
+      "from": "node_1784537721971",
+      "to": "node_1784537592815"
+    },
+    {
+      "from": "node_1784537523139",
+      "to": "node_1784537592815"
+    },
+    {
+      "from": "node_1784537721971",
+      "to": "node_1784537625399"
+    },
+    {
+      "from": "node_1784537694678",
+      "to": "node_1784537625399"
+    }
+  ]
+}

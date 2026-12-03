@@ -1,0 +1,917 @@
+{
+  "id": "cancer-drug-target-prioritization",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the candidate target gene list, cancer type, optional therapeutic modality, scoring rules, reviewed mapping/configuration tables, frozen source-evidence tables, literature cache, and benchmark target set. These inputs are saved in input.json and used by downstream nodes to validate identifiers, map the cancer type to datasets, compute evidence features, apply safety/eligibility gates, calculate deterministic target scores, and generate ranked target reports.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "GENE_LIST": {
+          "value": "input/genes/candidate_genes.tsv",
+          "description": "Candidate human genes to prioritize. Includes benchmark labels for validation only."
+        },
+        "CANCER_TYPE": {
+          "value": "lung adenocarcinoma",
+          "description": "Requested cancer indication."
+        },
+        "TREATMENT_MODALITY": {
+          "value": "any",
+          "description": "Optional therapeutic modality to prioritize during tractability and safety scoring. Use \"any\" for modality-agnostic ranking and automatic modality suggestions."
+        },
+        "SCORING_CONFIG": {
+          "value": "input/config/scoring_config.json",
+          "description": "Deterministic score weights, thresholds, gates, and confidence rules."
+        },
+        "CANCER_MAPPINGS": {
+          "value": "input/config/cancer_mappings.tsv",
+          "description": "Reviewed mapping from cancer name to TCGA, DepMap, GTEx/HPA, and Open Targets disease IDs."
+        },
+        "CRITICAL_TISSUES": {
+          "value": "input/config/critical_tissues.tsv",
+          "description": "Critical normal tissues by cancer/modality for safety scoring."
+        },
+        "MECHANISM_RULES": {
+          "value": "input/config/mechanism_rules.tsv",
+          "description": "Reviewed target-mechanism compatibility rules."
+        },
+        "LITERATURE_EXTRACTION_SCHEMA": {
+          "value": "input/config/literature_extraction_schema.json",
+          "description": "Required structured schema for literature extraction nodes."
+        },
+        "HGNC_REFERENCE": {
+          "value": "input/reference/hgnc_gene_reference.tsv",
+          "description": "HGNC-like approved gene symbol, alias, Ensembl, and Entrez mapping table."
+        },
+        "SOURCE_RELEASES": {
+          "value": "input/reference/source_releases.tsv",
+          "description": "Provenance table for source/cache versions and refresh policy."
+        },
+        "DEPMAP_CELL_METADATA": {
+          "value": "input/evidence/depmap/depmap_cell_line_metadata.tsv",
+          "description": "Cell-line metadata with lineage/subtype mappings."
+        },
+        "DEPMAP_GENE_EFFECT": {
+          "value": "input/evidence/depmap/depmap_chronos_gene_effect.tsv",
+          "description": "Chronos gene-effect matrix for dependency scoring."
+        },
+        "DEPMAP_DEPENDENCY_PROBABILITY": {
+          "value": "input/evidence/depmap/depmap_dependency_probability.tsv",
+          "description": "Dependency probability matrix."
+        },
+        "DEPMAP_COMMON_ESSENTIALS": {
+          "value": "input/evidence/depmap/depmap_common_essentials.tsv",
+          "description": "Common-essential gene flags."
+        },
+        "TCGA_GDC_PATIENT_GENOMICS": {
+          "value": "input/evidence/tcga_gdc/tcga_luad_patient_genomics.tsv",
+          "description": "Patient-level expression, mutation, copy-number, and mechanism-compatible alteration table."
+        },
+        "TUMOR_NORMAL_RNA": {
+          "value": "input/evidence/expression/tumor_normal_rna_summary.tsv",
+          "description": "Tumor-vs-normal RNA summary used for selectivity and patient-coverage scoring."
+        },
+        "NORMAL_TISSUE_SAFETY": {
+          "value": "input/evidence/safety/normal_tissue_protein_safety.tsv",
+          "description": "Normal-tissue RNA/protein and known safety signal table."
+        },
+        "OPEN_TARGETS_EVIDENCE": {
+          "value": "input/evidence/open_targets/opentargets_target_annotations.tsv",
+          "description": "Tractability, known-drug, safety, location, and display-only association evidence."
+        },
+        "CHEMBL_ACTIVITY": {
+          "value": "input/evidence/chembl/chembl_drug_activity.tsv",
+          "description": "Compound, activity, clinical phase, and modality evidence."
+        },
+        "PUBMED_RETRIEVAL_QUERIES": {
+          "value": "input/evidence/literature/pubmed_retrieval_queries.tsv",
+          "description": "PubMed query definitions per gene/cancer/topic."
+        },
+        "PUBMED_LITERATURE_CACHE": {
+          "value": "input/evidence/literature/pubmed_literature_cache.tsv",
+          "description": "Cached abstract records for the literature extraction node."
+        },
+        "BENCHMARK_TARGET_SET": {
+          "value": "input/benchmark/validation_target_set.tsv",
+          "description": "Known/plausible/poor/toxicity-risk/common-essential target categories for validation, not scoring."
+        },
+        "EXPECTED_OUTPUTS_DIR": {
+          "value": "tests/expected",
+          "description": "Frozen accepted outputs used by validation tests to check reproducibility."
+        },
+        "SCORING_CHANGELOG": {
+          "value": "config/scoring_changelog.tsv",
+          "description": "Versioned record of scoring-rule, threshold, gate, and expected-output changes."
+        }
+      }
+    },
+    {
+      "id": "node_1786030315875",
+      "name": "Validate Gene and Cancer Inputs",
+      "description": "Validates the requested human target genes, cancer type, optional modality, and required reference/configuration files. It initializes the workflow project structure, copies or standardizes configuration resources, maps input genes to approved HGNC identifiers, rejects unknown or ambiguous symbols, records source versions, and writes validated gene/cancer inputs for downstream evidence collection and scoring.",
+      "kind": "script",
+      "path": "template_code/validate_gene_and_cancer_inputs.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030338499",
+      "name": "Cancer and Dataset Mapper",
+      "description": "Maps the validated cancer type to explicit dataset identifiers using a manually reviewed cancer mapping table. It writes the TCGA/GDC project, DepMap lineage/subtype, GTEx and Human Protein Atlas normal-tissue context, Open Targets EFO disease identifier, critical normal tissues, optional validation cohorts, provenance, and mapping QC outputs for downstream evidence collection nodes.",
+      "kind": "script",
+      "path": "template_code/cancer_and_dataset_mapper.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030371315",
+      "name": "Open Targets Annotation",
+      "description": "Annotates validated targets with Open Targets-derived evidence for the mapped cancer context. It extracts target annotations, disease-specific evidence sources, tractability by modality, known drugs, maximum clinical phase, drug modality, safety annotations, subcellular location, publication seeds, and clinical precedent. The Open Targets overall association score is retained only for display/supporting context and is explicitly excluded from scoring.",
+      "kind": "script",
+      "path": "template_code/open_targets_annotation.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030395726",
+      "name": "DepMap Dependency Analysis",
+      "description": "Calculates DepMap dependency evidence for each validated target in the mapped cancer lineage. It uses Chronos gene-effect values, dependency probabilities, cell-line metadata, and common-essential annotations to produce raw dependency metrics, lineage selectivity, sample-count confidence labels, common-essential flags, outlier cell lines, and structured feature records for downstream scoring.",
+      "kind": "script",
+      "path": "template_code/depmap_dependency_analysis.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030433870",
+      "name": "TCGA/GDC patient-genomics analysis",
+      "description": "Summarizes patient-genomics evidence for each validated target in the mapped TCGA/GDC cancer cohort. It calculates tumour expression, mutation and copy-number frequencies, mechanism-compatible alteration frequency using the reviewed mechanism rules table, subtype enrichment, broad versus biomarker-defined population context, and non-scoring survival summaries. All scoring-relevant values are written with raw values, normalized subscores, source version, retrieval date, sample counts, and rule versions.",
+      "kind": "script",
+      "path": "template_code/tcga_gdc_patient_genomics_analysis.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030580201",
+      "name": "Tumour-versus-normal RNA analysis",
+      "description": "Calculates tumour-versus-normal RNA expression evidence for each validated target in the mapped cancer context. Direct tumour-normal fold changes are computed only from a harmonized tumour/normal compendium, while GTEx-style normal tissue distributions are used separately for normal-tissue and critical-tissue expression context. The node writes raw expression values, fold changes, normal-tissue summaries, provenance, warnings, and an HTML report for downstream deterministic scoring.",
+      "kind": "script",
+      "path": "template_code/tumour_versus_normal_rna_analysis.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030604675",
+      "name": "Normal Tissue and Protein Safety",
+      "description": "Assesses normal-tissue and protein-level safety evidence for each validated target. The node uses normal-tissue RNA/protein summaries, critical-tissue mappings, cell-type notes, and Open Targets safety annotations to produce RNA safety subscores, protein safety subscores, tissue-specific flags, missing-data flags, curated toxicity warnings, raw values, provenance, and an HTML report. Open Targets safety evidence is treated as a warning/penalty source, not as a positive scoring feature.",
+      "kind": "script",
+      "path": "template_code/normal_tissue_and_protein_safety.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786974719069",
+      "name": "PubMed Literature Retrieval",
+      "description": "Retrieves PubMed literature records for each validated target gene in the mapped cancer context using NCBI E-utilities. It builds predefined query families, retrieves PMID-level metadata and abstracts, deduplicates records by gene and PMID, records exact queries and retrieval dates, and writes a structured literature corpus for deterministic feature building and downstream LLM-based interpretation.",
+      "kind": "script",
+      "path": "template_code/pubmed_literature_retrieval.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030632213",
+      "name": "Drug and Modality Analysis",
+      "description": "Summarizes ChEMBL druggability and modality evidence for each validated cancer target. It evaluates active compounds, potency, assay confidence, clinical phase, observed therapeutic modalities, and compatibility with the target mechanism, then writes tractability features for downstream deterministic scoring.",
+      "kind": "script",
+      "path": "template_code/drug_and_modality_analysis.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1787740234867",
+      "name": "Prepare Literature Extraction Packet",
+      "description": "Prepares a compact, deterministic PubMed evidence packet for LLM-based paper-level extraction. It selects a limited number of relevant records per target, preserves PMID and query provenance, writes full audit outputs, and creates a flat LLM-friendly TSV so the research node can extract structured labels without doing PubMed searches or scoring.",
+      "kind": "script",
+      "path": "template_code/prepare_literature_extraction_packet.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1787577391443",
+      "name": "Confirm Cell-surface Accessibility",
+      "description": "Confirms whether targets with possible antibody, ADC, bispecific, or CAR-T relevance have evidence for cell-surface accessibility. It combines Open Targets tractability, drug/modality annotations, subcellular localization, protein-evidence availability, and ADC internalization evidence, then writes structured feature values and flags for downstream eligibility and safety gating.",
+      "kind": "script",
+      "path": "template_code/confirm_cell_surface_accessibility.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1787740321591",
+      "name": "Literature Evidence Extraction",
+      "description": "Extracts structured evidence labels from the PubMed records selected by the upstream packet-preparation node. The node only interprets retrieved titles and abstracts, preserves PMID-level traceability, marks missing information as not_stated, and does not calculate scores, change ranks, retrieve new papers, or make prioritization decisions.",
+      "kind": "agent",
+      "language": "agent",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "research_mode": "interpret",
+      "tools": [
+        "list_workspace_files",
+        "read_workspace_file",
+        "inspect_plot"
+      ],
+      "instructions": "You are a literature evidence-extraction agent for a cancer drug-target prioritization workflow.\n\nThis node is an interpretation step only. It must read a flat packet prepared by the upstream code node and convert each selected PubMed record into one structured evidence row.\n\nYour first action must be to call read_workspace_file on this exact path:\n\ndata/processed/literature_extraction_packet_for_llm.tsv\n\nUse max_lines high enough to include all rows in the file.\n\nDo not call list_workspace_files.\nDo not use web_search, pubmed_search, clinicaltrials_search, patent_search, geo_search, search_recipes, or search_nodes.\nDo not retrieve additional literature.\nDo not use knowledge outside the supplied TSV rows.\nDo not infer facts from prior biomedical knowledge.\nDo not calculate scores.\nDo not rank genes.\nDo not recommend changes to the deterministic ranking.\nDo not create gene-level summaries in this node.\nDo not include prose outside the structured output.\n\nThe input file contains one row per selected gene-PMID record.\n\nReturn exactly one structured output row per input data row.\nDo not omit any input row.\nDo not duplicate any input row.\nThe pair gene + pmid is the unique record identity.\nCopy pmid, gene, and cancer exactly from the input row.\n\nFor every input row, fill these output fields:\n\npmid\ngene\ncancer\nevidence_direction\nintervention\nmodel\nnumber_of_models\ncausal_intervention\nrescue_experiment\ntarget_engagement_evidence\nin_vivo_evidence\nhuman_therapeutic_evidence\ntoxicity_evidence\nresistance_evidence\nmajor_limitation\nsupporting_abstract_sentence\nextraction_confidence\nneeds_manual_review\n\nAllowed values:\n\nevidence_direction:\nsupportive, negative, mixed, irrelevant, not_stated\n\nintervention:\nknockout, knockdown, drug, antibody, correlation, clinical_trial, other, not_stated\n\nmodel:\ncell_line, organoid, PDX, xenograft, engineered_mouse, human, other, not_stated\n\ncausal_intervention:\nyes, no, unclear, not_stated\n\nrescue_experiment:\nyes, no, unclear, not_stated\n\ntarget_engagement_evidence:\nyes, no, unclear, not_stated\n\nin_vivo_evidence:\nyes, no, unclear, not_stated\n\nhuman_therapeutic_evidence:\nyes, no, unclear, not_stated\n\ntoxicity_evidence:\nyes, no, unclear, not_stated\n\nresistance_evidence:\nyes, no, unclear, not_stated\n\nextraction_confidence:\nhigh, medium, low\n\nneeds_manual_review:\ntrue, false\n\nExtraction rules:\n\n- Use only the title and abstract from the same input row.\n- Keep every claim tied to that PMID.\n- Use not_stated whenever the title and abstract do not explicitly support a field.\n- Do not infer experimental details from title alone.\n- If abstract_truncated_for_packet is true, set needs_manual_review to true unless the required evidence is still explicit in the visible abstract.\n- If the paper is weakly cancer-specific, indirect, ambiguous, or not actually about the target gene in the cancer context, set needs_manual_review to true.\n- If the paper is irrelevant to the target gene and cancer context, set evidence_direction to irrelevant and needs_manual_review to true.\n- Toxicity and resistance evidence are cautionary context; they are not automatically negative target-validity evidence.\n- Human therapeutic evidence should be yes only for clinical, patient, trial, treatment-response, approved therapy, or investigational therapy evidence in humans.\n- Causal intervention should be yes only for direct perturbation or direct treatment evidence involving the target.\n- Rescue experiment should be yes only if rescue is explicitly described.\n- Do not use rescue as an intervention value. If rescue is described, set rescue_experiment to yes and choose the closest allowed intervention value.\n- Target-engagement evidence should be yes only if the abstract explicitly supports target engagement, pathway inhibition, target binding, pharmacodynamic modulation, or equivalent direct evidence.\n- In-vivo evidence should be yes only for animal models, xenografts, PDX, engineered mouse models, or human therapeutic evidence.\n- number_of_models should be a number if explicitly stated; otherwise use not_stated.\n- supporting_abstract_sentence must be a short sentence or phrase from the supplied abstract that justifies the labels. If no suitable sentence is available, use not_stated.\n- major_limitation should capture the main limitation visible from the title or abstract, such as review_only, correlative_only, no_cancer_specific_context, truncated_abstract, indirect_target_context, resistance_only, toxicity_only, irrelevant_context, or not_stated.\n\nBefore finalizing the structured output, check internally that:\n\n- The number of output rows equals the number of input data rows.\n- Every input gene + pmid pair appears exactly once.\n- No output field contains values outside the allowed values listed above.\n- pmid, gene, and cancer are never changed from the input row.\n\nThe output must contain only the structured rows requested by the node.",
+      "structured_output": true,
+      "structured_fields": "pmid, gene, cancer, evidence_direction, intervention, model, number_of_models, causal_intervention, rescue_experiment, target_engagement_evidence, in_vivo_evidence, human_therapeutic_evidence, toxicity_evidence, resistance_evidence, major_limitation, supporting_abstract_sentence, extraction_confidence, needs_manual_review",
+      "output_schema": {
+        "type": "table",
+        "format": "json",
+        "fields": [
+          "pmid",
+          "gene",
+          "cancer",
+          "evidence_direction",
+          "intervention",
+          "model",
+          "number_of_models",
+          "causal_intervention",
+          "rescue_experiment",
+          "target_engagement_evidence",
+          "in_vivo_evidence",
+          "human_therapeutic_evidence",
+          "toxicity_evidence",
+          "resistance_evidence",
+          "major_limitation",
+          "supporting_abstract_sentence",
+          "extraction_confidence",
+          "needs_manual_review"
+        ]
+      },
+      "self_correct": false,
+      "node_type": "research"
+    },
+    {
+      "id": "node_1787577456910",
+      "name": "Assess Tumour Cell-surface Coverage",
+      "description": "Estimates whether cell-surface-accessible targets are expressed or genomically supported in a sufficient fraction of tumour samples for antibody, ADC, bispecific, or CAR-T-like modalities. It combines the cell-surface accessibility record with tumour expression coverage, tumour-vs-normal RNA contrast, and TCGA/GDC patient-level evidence. The node writes target-level tumour coverage records, branch-specific feature rows, issues, provenance, and an HTML report for downstream feature integration.",
+      "kind": "script",
+      "path": "template_code/assess_tumour_cell_surface_coverage.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1787667275837",
+      "name": "Validate Literature Evidence Labels",
+      "description": "Validates the structured literature interpretation produced by the research node. It checks that interpreted genes match the prepared literature packet, removes hallucinated genes, fills missing genes with manual-review fallback rows, verifies PMID references against the selected PubMed records, preserves deterministic rank and score values from the packet, and writes a clean interpretation table for target cards and final reporting.",
+      "kind": "script",
+      "path": "template_code/validate_literature_evidence_labels.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1787577499796",
+      "name": "Assess Cell-surface Normal-cell Risk",
+      "description": "Applies stricter normal-cell safety assessment for cell-surface-directed modalities. It evaluates critical normal tissue RNA, protein detection, missing cell-type/immune-cell evidence, and modality class. For ADC, bispecific, and CAR-T-like candidates, meaningful critical normal expression is flagged as a hard-stop or review-level concern for downstream eligibility gates.",
+      "kind": "script",
+      "path": "template_code/assess_cell_surface_normal_cell_risk.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786612185679",
+      "name": "Build Literature Evidence Features",
+      "description": "Builds deterministic literature evidence features from the programmatic PubMed retrieval output. It summarizes query-family support, selected record counts, clinical/functional/safety/resistance themes, and PMID-level provenance into traceable feature rows for downstream target-evidence integration.",
+      "kind": "script",
+      "path": "template_code/build_literature_evidence_features.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030716014",
+      "name": "Integrate Target Evidence Features",
+      "description": "Merges all deterministic evidence features for each candidate target into a single target-level table. It combines target metadata with Open Targets, DepMap, TCGA/GDC, tumour-normal RNA, normal tissue/protein safety, ChEMBL, and programmatic literature features, then writes an integrated feature matrix for eligibility filtering and deterministic scoring.",
+      "kind": "script",
+      "path": "template_code/integrate_target_evidence_features.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030786197",
+      "name": "Apply Eligibility and Safety Gates",
+      "description": "Applies predefined eligibility and safety gates before target scoring. It flags invalid identifiers, mechanism-incompatible targets, tumor suppressors proposed for direct inhibition, broad critical-tissue liabilities, common-essential dependencies, weak data coverage, missing safety evidence, and modality concerns. Hard-excluded targets are removed from the scoring cohort; review-required targets remain scoreable with explicit warnings.",
+      "kind": "script",
+      "path": "template_code/apply_eligibility_and_safety_gates.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030814679",
+      "name": "Calculate Deterministic Scores",
+      "description": "Calculates deterministic target-prioritization scores for all targets that passed hard eligibility gates. It combines dependency evidence, tumour selectivity and normal-tissue safety, patient genomics, tractability, clinical precedent, and literature-derived evidence using the configured scoring weights. It writes ranked target tables, score components, risk-adjusted scores, and an HTML scoring report.",
+      "kind": "script",
+      "path": "template_code/calculate_deterministic_scores.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030830281",
+      "name": "Assess Confidence",
+      "description": "calculates confidence separately from target attractiveness, using data completeness, sample adequacy, cross-dataset agreement, and literature reproducibility. It then produces the final confidence-aware ranking using eligibility category first, then total score, confidence, and patient coverage.",
+      "kind": "script",
+      "path": "template_code/assess_confidence.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1787576093887",
+      "name": "Add Scoring Changelog",
+      "description": "Creates and validates the scoring changelog. It records scoring-rule fingerprints, compares the current scoring state with prior accepted fingerprints, flags undocumented scoring changes, and writes changelog audit outputs for final reporting.",
+      "kind": "script",
+      "path": "template_code/add_scoring_changelog.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786611972788",
+      "name": "Benchmark Known and Poor Targets",
+      "description": "Evaluates the ranked target-prioritization output against a predefined benchmark set containing established targets, investigational targets, safety-liability targets, common-essential genes, and poor targets. Benchmark labels are used only for calibration checks and never for scoring. The node verifies that benchmark genes are represented, established targets behave plausibly, safety-liability targets are flagged or gated, poor/common-essential targets are not cleanly prioritized, and every benchmark result remains traceable to score and flag outputs.",
+      "kind": "script",
+      "path": "template_code/benchmark_known_and_poor_targets.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1787138713075",
+      "name": "Prepare Literature Interpretation Packet",
+      "description": "Prepares a compact PubMed literature packet for LLM interpretation of the scored target set. It reads the final deterministic score table and PubMed literature records, selects a limited number of representative papers for top reviewable targets, and writes JSON/TSV packets plus research-node instructions. This node does not calculate scores, change ranks, or affect eligibility.",
+      "kind": "script",
+      "path": "template_code/prepare_literature_interpretation_packet.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786030687323",
+      "name": "Literature Evidence Synthesis",
+      "description": "Synthesizes the compact literature packet prepared from retrieved PubMed records into one gene-level, PMID-traceable interpretation row per selected target. It uses only the supplied JSON packet, preserves the provided gene list, rank, score, eligibility, confidence, and modality fields exactly, and does not search PubMed, calculate scores, or rank genes.",
+      "kind": "agent",
+      "language": "agent",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "research_mode": "interpret",
+      "tools": [
+        "list_workspace_files",
+        "read_workspace_file",
+        "inspect_plot"
+      ],
+      "instructions": "You are a literature evidence-synthesis agent for a cancer drug-target prioritization workflow.\n\nUse only this workspace file:\n\ndata/processed/literature_interpretation_packet.json\n\nRead the JSON file completely.\n\nThe JSON contains:\n- expected_genes\n- targets\n\nThe expected_genes array is the exact output gene list.\nThe targets array contains one object per gene with the exact rank, total_score, eligibility, confidence, suggested_modality, selected_pmids, and selected PubMed records.\n\nCritical rules:\n- Return exactly one structured output row per gene in expected_genes.\n- Do not add genes.\n- Do not remove genes.\n- Do not rename genes.\n- Do not substitute genes mentioned inside abstracts for the target gene.\n- Do not output one row per PMID.\n- Do not output nested JSON.\n- Do not output arrays as top-level fields.\n- Use the target object's gene field as the output gene.\n- Use the target object's cancer field as the output cancer.\n- Copy rank, total_score, eligibility, confidence, and suggested_modality exactly from the target object.\n- Do not set rank or total_score to 0 unless the target object itself says 0.\n- Do not set eligibility, confidence, or suggested_modality to not_stated if those fields are present in the target object.\n\nDo not use web_search, pubmed_search, clinicaltrials_search, patent_search, geo_search, search_recipes, or search_nodes.\nDo not retrieve additional literature.\nDo not use knowledge outside the supplied JSON packet.\nDo not calculate scores.\nDo not change ranks.\nDo not recommend changing the deterministic ranking.\n\nFor each gene, fill these fields:\n\ngene\ncancer\nrank\ntotal_score\neligibility\nconfidence\nsuggested_modality\nstrongest_supportive_pmid\nstrongest_cautionary_pmid\nshort_referenced_explanation\nkey_risks\nrecommended_validation_experiments\ninterpretation_confidence\nneeds_manual_review\n\nEvidence rules:\n- Only use PMIDs present in that gene's records array.\n- The explanation must mention PMID identifiers from that gene's records array.\n- strongest_supportive_pmid must be one PMID from that gene's records array, or not_stated.\n- strongest_cautionary_pmid must be one PMID from that gene's records array, or not_stated.\n- Do not use PMIDs from another gene.\n- Use not_stated if no suitable PMID is present.\n- Use only information explicitly present in title, abstract_snippet, evidence_themes, and selection_category.\n- Do not infer experimental details from title alone.\n- If abstracts are truncated, ambiguous, weakly cancer-specific, or contradictory, set needs_manual_review to true.\n- Toxicity and resistance evidence should be treated as cautionary context, not automatically as negative target-validity evidence.\n- Recommended validation experiments should be concrete, such as perturbation, rescue, target engagement, biomarker validation, safety-window testing, or modality-specific validation.\n- interpretation_confidence must be high, medium, or low.\n- needs_manual_review must be true or false.",
+      "structured_output": true,
+      "structured_fields": "gene, cancer, rank, total_score, eligibility, confidence, suggested_modality, strongest_supportive_pmid, strongest_cautionary_pmid, short_referenced_explanation, key_risks, recommended_validation_experiments, interpretation_confidence, needs_manual_review",
+      "output_schema": {
+        "type": "table",
+        "format": "json",
+        "fields": [
+          "gene",
+          "cancer",
+          "rank",
+          "total_score",
+          "eligibility",
+          "confidence",
+          "suggested_modality",
+          "strongest_supportive_pmid",
+          "strongest_cautionary_pmid",
+          "short_referenced_explanation",
+          "key_risks",
+          "recommended_validation_experiments",
+          "interpretation_confidence",
+          "needs_manual_review"
+        ]
+      },
+      "self_correct": false,
+      "node_type": "research"
+    },
+    {
+      "id": "node_1787741038388",
+      "name": "Validate Literature Synthesis",
+      "description": "Validates the literature synthesis output against the prepared interpretation packet. It enforces one row per expected gene, preserves deterministic rank/score/context fields from the packet, checks PMID traceability, records validation issues, and writes the validated table for target cards and reporting.",
+      "kind": "script",
+      "path": "template_code/validate_literature_synthesis.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786611999925",
+      "name": "Generate Target Cards",
+      "description": "Generates one HTML summary card per target gene by collecting deterministic scores, confidence assessment, benchmark status, safety gates, score components, and literature evidence. It also writes a target-card index, manifest, summary table, and JSON summary for the final report.",
+      "kind": "script",
+      "path": "template_code/generate_target_cards.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786612032567",
+      "name": "Plot Target Prioritization Results",
+      "description": "Creates summary plots for the cancer target-prioritization workflow. It visualizes ranked target scores, deterministic score components, eligibility categories, confidence, benchmark classes, modality assignments, patient coverage, and literature-review status. It writes plot files, a plot manifest, and an HTML report for the final workflow report.",
+      "kind": "script",
+      "path": "template_code/plot_target_prioritization_results.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1786612057538",
+      "name": "Final Cancer Target Prioritization Report",
+      "description": "Collects the final outputs of the cancer drug target prioritization workflow into a single report folder. It copies the required machine-readable result files, records provenance for evidence sources, scoring steps, and scoring changelog fingerprints, checks that the final target score table has the expected columns, and writes a browsable HTML report plus an output manifest.",
+      "kind": "script",
+      "path": "template_code/final_cancer_target_prioritization_report.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1787309028505",
+      "name": "Add Expected-output Fixtures",
+      "description": "Creates frozen expected-output fixtures for regression testing. It audits the current final workflow outputs, creates missing baseline fixtures under tests/expected/, compares current outputs against existing fixtures by checksum, and writes fixture audit reports without creating a node-specific root folder.",
+      "kind": "script",
+      "path": "template_code/add_expected_output_fixtures.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1787576149864",
+      "name": "Run Workflow Validation Tests",
+      "description": "Runs reproducibility, scoring, benchmark, and provenance tests. It compares current outputs against tests/expected/, checks that scores are reconstructable from components and raw feature provenance, and reports PASS/WARNING/FAIL.",
+      "kind": "script",
+      "path": "template_code/run_workflow_validation_tests.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1786030315875"
+    },
+    {
+      "from": "node_1786030315875",
+      "to": "node_1786030338499"
+    },
+    {
+      "from": "node_1786030338499",
+      "to": "node_1786030371315"
+    },
+    {
+      "from": "node_1786030716014",
+      "to": "node_1786030786197"
+    },
+    {
+      "from": "node_1786030786197",
+      "to": "node_1786030814679"
+    },
+    {
+      "from": "node_1786030814679",
+      "to": "node_1786030830281"
+    },
+    {
+      "from": "node_1786612057538",
+      "to": "node_1787309028505"
+    },
+    {
+      "from": "node_1787309028505",
+      "to": "node_1787576149864"
+    },
+    {
+      "from": "node_1786030338499",
+      "to": "node_1786030395726"
+    },
+    {
+      "from": "node_1786030338499",
+      "to": "node_1786030433870"
+    },
+    {
+      "from": "node_1786030338499",
+      "to": "node_1786030580201"
+    },
+    {
+      "from": "node_1786030338499",
+      "to": "node_1786030604675"
+    },
+    {
+      "from": "node_1786030338499",
+      "to": "node_1786974719069"
+    },
+    {
+      "from": "node_1786030371315",
+      "to": "node_1786030632213"
+    },
+    {
+      "from": "node_1786030371315",
+      "to": "node_1787577391443"
+    },
+    {
+      "from": "node_1786030371315",
+      "to": "node_1786030716014"
+    },
+    {
+      "from": "node_1786030395726",
+      "to": "node_1786030716014"
+    },
+    {
+      "from": "node_1786030433870",
+      "to": "node_1787577456910"
+    },
+    {
+      "from": "node_1786030433870",
+      "to": "node_1786030716014"
+    },
+    {
+      "from": "node_1786030580201",
+      "to": "node_1787577456910"
+    },
+    {
+      "from": "node_1786030580201",
+      "to": "node_1786030716014"
+    },
+    {
+      "from": "node_1786030604675",
+      "to": "node_1786030632213"
+    },
+    {
+      "from": "node_1786030604675",
+      "to": "node_1787577391443"
+    },
+    {
+      "from": "node_1786030604675",
+      "to": "node_1787577499796"
+    },
+    {
+      "from": "node_1786030604675",
+      "to": "node_1786030716014"
+    },
+    {
+      "from": "node_1786030632213",
+      "to": "node_1787577391443"
+    },
+    {
+      "from": "node_1786030632213",
+      "to": "node_1787577499796"
+    },
+    {
+      "from": "node_1786030632213",
+      "to": "node_1786030716014"
+    },
+    {
+      "from": "node_1786612185679",
+      "to": "node_1786030716014"
+    },
+    {
+      "from": "node_1787577391443",
+      "to": "node_1787577456910"
+    },
+    {
+      "from": "node_1787577391443",
+      "to": "node_1787577499796"
+    },
+    {
+      "from": "node_1787577391443",
+      "to": "node_1786030716014"
+    },
+    {
+      "from": "node_1787577456910",
+      "to": "node_1787577499796"
+    },
+    {
+      "from": "node_1787577456910",
+      "to": "node_1786030716014"
+    },
+    {
+      "from": "node_1787577499796",
+      "to": "node_1786030716014"
+    },
+    {
+      "from": "node_1786030814679",
+      "to": "node_1787576093887"
+    },
+    {
+      "from": "node_1786030830281",
+      "to": "node_1786611972788"
+    },
+    {
+      "from": "node_1786030830281",
+      "to": "node_1786611999925"
+    },
+    {
+      "from": "node_1786030830281",
+      "to": "node_1786612032567"
+    },
+    {
+      "from": "node_1786611972788",
+      "to": "node_1786611999925"
+    },
+    {
+      "from": "node_1786611972788",
+      "to": "node_1786612032567"
+    },
+    {
+      "from": "node_1786611972788",
+      "to": "node_1786612057538"
+    },
+    {
+      "from": "node_1786611999925",
+      "to": "node_1786612057538"
+    },
+    {
+      "from": "node_1786612032567",
+      "to": "node_1786612057538"
+    },
+    {
+      "from": "node_1787576093887",
+      "to": "node_1786612057538"
+    },
+    {
+      "from": "node_1787667275837",
+      "to": "node_1786612185679"
+    },
+    {
+      "from": "node_1786974719069",
+      "to": "node_1787740234867"
+    },
+    {
+      "from": "node_1787740234867",
+      "to": "node_1787740321591"
+    },
+    {
+      "from": "node_1787740321591",
+      "to": "node_1787667275837"
+    },
+    {
+      "from": "node_1786030830281",
+      "to": "node_1787138713075"
+    },
+    {
+      "from": "node_1787667275837",
+      "to": "node_1787138713075"
+    },
+    {
+      "from": "node_1787138713075",
+      "to": "node_1786030687323"
+    },
+    {
+      "from": "node_1786030687323",
+      "to": "node_1787741038388"
+    },
+    {
+      "from": "node_1787741038388",
+      "to": "node_1786611999925"
+    },
+    {
+      "from": "node_1787741038388",
+      "to": "node_1786612032567"
+    },
+    {
+      "from": "node_1787741038388",
+      "to": "node_1786612057538"
+    },
+    {
+      "from": "node_1786030371315",
+      "to": "node_1786974719069"
+    }
+  ]
+}

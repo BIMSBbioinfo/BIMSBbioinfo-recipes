@@ -1,0 +1,306 @@
+{
+  "id": "gene-set-overrepresentation-analysis",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the selected gene list, tested background gene universe, species, identifier settings, gene-set source, filtering thresholds, and multiple-testing parameters for overrepresentation analysis. The selected-gene input may include duplicates, aliases, whitespace/case issues, or invalid identifiers; downstream validation resolves or reports these before enrichment testing.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "SELECTED_GENES_FILE": {
+          "value": "input/selected_genes.tsv",
+          "description": "Table containing the selected genes to test for enrichment. May include duplicates, aliases, whitespace/case issues, or invalid identifiers that downstream validation must resolve or report."
+        },
+        "BACKGROUND_GENES_FILE": {
+          "value": "input/background_genes.tsv",
+          "description": "Table containing the tested background gene universe. This should be the genes actually measurable/tested in the experiment, not all human genes."
+        },
+        "SPECIES": {
+          "value": "Homo sapiens",
+          "description": "Species used for gene identifier resolution and gene-set retrieval."
+        },
+        "GENE_ID_TYPE": {
+          "value": "hgnc_symbol",
+          "description": "Identifier type used in the selected and background gene files."
+        },
+        "SELECTED_GENE_COLUMN": {
+          "value": "gene_symbol",
+          "description": "Column in selected_genes.tsv containing selected gene identifiers."
+        },
+        "BACKGROUND_GENE_COLUMN": {
+          "value": "gene_symbol",
+          "description": "Column in background_genes.tsv containing background gene identifiers."
+        },
+        "GENE_SET_SOURCE": {
+          "value": "custom_gmt",
+          "description": "Source of gene-set definitions. Use custom_gmt for the toy dataset; later this can support msigdbr or gseapy."
+        },
+        "MSIGDB_COLLECTIONS": {
+          "value": "H,C2:CP:REACTOME,C5:GO:BP",
+          "description": "Gene-set collections to fetch when using an external source such as msigdbr; not required when GENE_SET_SOURCE = custom_gmt."
+        },
+        "CUSTOM_GENE_SETS_GMT": {
+          "value": "input/custom_gene_sets.gmt",
+          "description": "GMT file containing the toy pathway/function gene sets used for enrichment testing."
+        },
+        "MIN_GENE_SET_SIZE": {
+          "value": "5",
+          "description": "Minimum number of background-overlapping genes required for a gene set to be tested."
+        },
+        "MAX_GENE_SET_SIZE": {
+          "value": "500",
+          "description": "Maximum number of background-overlapping genes allowed for a gene set to be tested."
+        },
+        "MULTIPLE_TEST_METHOD": {
+          "value": "BH",
+          "description": "Multiple-testing correction method."
+        },
+        "SIGNIFICANCE_FDR": {
+          "value": "0.05",
+          "description": "Adjusted p-value threshold used to call enriched gene sets significant."
+        },
+        "TOP_TERMS_TO_PLOT": {
+          "value": "20",
+          "description": "Maximum number of enriched terms shown in summary plots."
+        },
+        "DE_RESULTS_FILE": {
+          "value": "input/differential_expression_results.tsv",
+          "description": "Optional alternative input table from which selected and background genes can be derived."
+        },
+        "DE_GENE_COLUMN": {
+          "value": "gene_symbol",
+          "description": "Gene identifier column in the differential-expression result table."
+        },
+        "DE_SELECTION_RULE": {
+          "value": "abs(log2_fold_change) >= 1 and adjusted_p_value <= 0.05",
+          "description": "Rule for deriving selected genes from the DE result table."
+        },
+        "DE_BACKGROUND_RULE": {
+          "value": "tested genes after expression/filtering",
+          "description": "Rule defining the background universe when using DE-result input mode."
+        }
+      }
+    },
+    {
+      "id": "node_1788858640224",
+      "name": "Validate Gene-set Inputs",
+      "description": "Validates the inputs for gene-set overrepresentation analysis. It checks that the selected-gene, background-gene, optional differential-expression, and gene-set files exist and have the required columns; validates species, identifier type, gene-set source, size filters, FDR threshold, and multiple-testing method; trims gene identifiers; detects duplicates, missing values, whitespace/case issues, selected genes outside the tested background, and malformed GMT records; then writes cleaned input tables and validation reports for downstream identifier resolution and enrichment testing.",
+      "kind": "script",
+      "path": "template_code/validate_gene_set_inputs.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788858670986",
+      "name": "Prepare Selected Gene List",
+      "description": "Prepares the selected-gene list used for overrepresentation testing. It reads the selected-gene input or derives selected genes from a differential-expression table, trims whitespace, standardizes symbols, resolves simple known aliases, removes invalid rows and duplicates, keeps only genes present in the tested background universe, and writes an analysis-ready selected-gene table plus exclusion and audit reports.",
+      "kind": "script",
+      "path": "template_code/prepare_selected_gene_list.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788858687946",
+      "name": "Prepare Background Gene Universe",
+      "description": "Prepares the tested background gene universe for overrepresentation analysis. It reads the background-gene input or derives the universe from a differential-expression table, trims and standardizes identifiers, resolves simple known aliases, removes malformed and duplicate rows, records exclusions, and writes the analysis-ready background universe used as the statistical denominator for enrichment testing.",
+      "kind": "script",
+      "path": "template_code/prepare_background_gene_universe.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788858700493",
+      "name": "Retrieve Gene-set Collections",
+      "description": "Retrieves or loads gene-set collections for overrepresentation analysis. It reads the prepared selected-gene list and background universe, loads a custom GMT file or records the requested external collections, intersects each gene set with the tested background universe, applies minimum and maximum background-overlap size filters, and writes a test-ready gene-set membership table plus collection audit reports.",
+      "kind": "script",
+      "path": "template_code/retrieve_gene_set_collections.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788858726863",
+      "name": "Run Overrepresentation Test",
+      "description": "Runs the overrepresentation test for each retained gene set. It reads the prepared selected-gene list, background universe, and test-ready gene-set memberships; builds the 2x2 contingency table for each gene set; calculates selected/background overlaps, fold enrichment, odds ratio, Fisher exact p-value, hypergeometric p-value, and supporting genes; and writes unadjusted enrichment results for downstream multiple-testing correction.",
+      "kind": "script",
+      "path": "template_code/run_overrepresentation_test.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788858740228",
+      "name": "Adjust P-values",
+      "description": "Applies multiple-testing correction to the unadjusted overrepresentation results. It reads the configured correction method and FDR threshold, adjusts Fisher and hypergeometric p-values, assigns significance calls, ranks enriched gene sets, records the exact correction settings, and writes the corrected enrichment table for downstream summarization and plotting.",
+      "kind": "script",
+      "path": "template_code/adjust_p_values.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788858752659",
+      "name": "Summarize Enriched Terms",
+      "description": "Summarizes the adjusted overrepresentation results into review-ready tables. It separates significant and non-significant terms, ranks the top enriched functions/pathways, compacts supporting-gene lists, assigns concise enrichment labels, records the tested background and selected-gene counts, and writes summary tables plus an HTML report for plotting and final reporting.",
+      "kind": "script",
+      "path": "template_code/summarize_enriched_terms.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788858765374",
+      "name": "Plot Enrichment Results",
+      "description": "Creates plots for gene-set overrepresentation results. It reads the summarized enriched-term tables, selects the top terms, and generates bar plots for adjusted significance, fold enrichment, selected-gene overlap, and supporting-gene recurrence, using readable labels and fixed output dimensions. It writes plot files, a plot manifest, and an HTML plot report for the final workflow report.",
+      "kind": "script",
+      "path": "template_code/plot_enrichment_results.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788858775147",
+      "name": "Final ORA Report",
+      "description": "Collects the gene-set overrepresentation analysis outputs into a final report. It checks required result files, copies the main machine-readable tables into the outputs folder, records provenance and manifest information, links node reports and plots, and writes a browsable final HTML report for review.",
+      "kind": "script",
+      "path": "template_code/final_ora_report.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "data_output",
+      "name": "Data Output",
+      "description": "This will be automatically populated as the workflow runs.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_output"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1788858640224"
+    },
+    {
+      "from": "node_1788858640224",
+      "to": "node_1788858670986"
+    },
+    {
+      "from": "node_1788858640224",
+      "to": "node_1788858687946"
+    },
+    {
+      "from": "node_1788858670986",
+      "to": "node_1788858700493"
+    },
+    {
+      "from": "node_1788858687946",
+      "to": "node_1788858700493"
+    },
+    {
+      "from": "node_1788858700493",
+      "to": "node_1788858726863"
+    },
+    {
+      "from": "node_1788858726863",
+      "to": "node_1788858740228"
+    },
+    {
+      "from": "node_1788858740228",
+      "to": "node_1788858752659"
+    },
+    {
+      "from": "node_1788858752659",
+      "to": "node_1788858765374"
+    },
+    {
+      "from": "node_1788858765374",
+      "to": "node_1788858775147"
+    },
+    {
+      "from": "node_1788858775147",
+      "to": "data_output"
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "id": "pigx-rnaseq-from-count-matrix",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the count matrix, the sample sheet, the comparisons to perform, and optionally the gene annotation and the organism.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "test_setup": "#!/usr/bin/env Rscript\n# Generates a small synthetic dataset for testing the RNAseq from count matrix recipe:\n# a gene count matrix, a sample sheet, a contrast table, a gene annotation (GTF), a table of the\n# true differential expression, and test_input.json with values for the Data Input variables.\n#\n# Without arguments it writes a tab-delimited matrix with two groups. Variants:\n#   Rscript generate_test_data_counts.R --groups three --format csv\n#   --groups  two (default: control, treated) or three (control, treatedA, treatedB)\n#   --format  tsv (default) or csv (comma-delimited, with quoted fields)\n# The organism is a placeholder: the genes are synthetic, so GO term enrichment finds nothing.\n\nsuppressWarnings(suppressPackageStartupMessages(library(jsonlite)))\n\n# Test data settings\nSEED          <- 42\nN_GENES       <- 1000\nN_CHROMOSOMES <- 2\nOUT_PREFIX    <- \"test_\"\n\nargs <- commandArgs(trailingOnly = TRUE)\nget_arg <- function(name, default, allowed) {\n  hit <- which(args == paste0(\"--\", name))\n  value <- if (length(hit) == 1 && length(args) > hit) args[hit + 1] else default\n  if (!(value %in% allowed)) stop(\"--\", name, \" must be one of: \", paste(allowed, collapse = \", \"))\n  value\n}\nDESIGN <- get_arg(\"groups\", \"two\", c(\"two\", \"three\"))\nFORMAT <- get_arg(\"format\", \"tsv\", c(\"tsv\", \"csv\"))\nSAMPLES <- if (DESIGN == \"two\") {\n  data.frame(\n    name        = c(\"ctrl1\", \"ctrl2\", \"ctrl3\", \"trt1\", \"trt2\", \"trt3\"),\n    sample_type = c(\"control\", \"control\", \"control\", \"treated\", \"treated\", \"treated\"),\n    batch       = c(\"b1\", \"b2\", \"b1\", \"b2\", \"b1\", \"b2\"),\n    stringsAsFactors = FALSE\n  )\n} else {\n  data.frame(\n    name        = c(\"ctrl1\", \"ctrl2\", \"ctrl3\", \"trtA1\", \"trtA2\", \"trtA3\", \"trtB1\", \"trtB2\", \"trtB3\"),\n    sample_type = rep(c(\"control\", \"treatedA\", \"treatedB\"), each = 3),\n    batch       = c(\"b1\", \"b2\", \"b1\", \"b2\", \"b1\", \"b2\", \"b1\", \"b2\", \"b1\"),\n    stringsAsFactors = FALSE\n  )\n}\nORGANISM <- \"hsapiens\"\nLOG_MEAN_EXPRESSION <- 5\nSD_LOG_EXPRESSION   <- 1.2\nN_UP                <- 30\nN_DOWN              <- 30\nFOLD_CHANGE         <- 4\nBATCH_EFFECT_SD     <- 0.3\nNB_SIZE             <- 20\n\nf_matrix    <- paste0(OUT_PREFIX, \"count_matrix.\", FORMAT)\nf_gtf       <- paste0(OUT_PREFIX, \"annotation.gtf\")\nf_samples   <- paste0(OUT_PREFIX, \"sample_sheet.csv\")\nf_contrasts <- paste0(OUT_PREFIX, \"contrasts.tsv\")\nf_truth     <- paste0(OUT_PREFIX, \"true_de_genes.tsv\")\nf_input     <- \"test_input.json\"\n\nset.seed(SEED)\n\n# ---- Gene annotation: genes laid out along the chromosomes ------------------\nchr_names <- paste0(\"chr\", seq_len(N_CHROMOSOMES))\nper_chr   <- ceiling(N_GENES / N_CHROMOSOMES)\ngenes     <- vector(\"list\", N_GENES)\ngid <- 0L\nfor (ci in seq_len(N_CHROMOSOMES)) {\n  pos <- 2000L\n  for (j in seq_len(per_chr)) {\n    gid <- gid + 1L\n    if (gid > N_GENES) break\n    n_ex   <- sample(2:4, 1)\n    ex_len <- sample(150:400, n_ex, replace = TRUE)\n    in_len <- sample(150:500, n_ex - 1, replace = TRUE)\n    starts <- pos + c(0L, cumsum(ex_len[-n_ex] + in_len))\n    ends   <- starts + ex_len - 1L\n    genes[[gid]] <- list(id = sprintf(\"GENE%04d\", gid), name = sprintf(\"SYM%04d\", gid), chr = chr_names[ci],\n                         strand = sample(c(\"+\", \"-\"), 1), starts = starts, ends = ends)\n    pos <- max(ends) + sample(1000:3000, 1)\n  }\n}\ngenes <- genes[seq_len(N_GENES)]\ngene_ids <- vapply(genes, function(g) g$id, character(1))\n\ngtf_lines <- character(0)\nfor (g in genes) {\n  attr_g <- sprintf('gene_id \"%s\"; gene_name \"%s\";', g$id, g$name)\n  attr_t <- sprintf('gene_id \"%s\"; transcript_id \"%s.1\"; gene_name \"%s\";', g$id, g$id, g$name)\n  gtf_lines <- c(\n    gtf_lines,\n    paste(g$chr, \"test\", \"gene\", min(g$starts), max(g$ends), \".\", g$strand, \".\", attr_g, sep = \"\\t\"),\n    paste(g$chr, \"test\", \"transcript\", min(g$starts), max(g$ends), \".\", g$strand, \".\", attr_t, sep = \"\\t\"),\n    paste(g$chr, \"test\", \"exon\", g$starts, g$ends, \".\", g$strand, \".\",\n          sprintf('%s exon_number \"%d\";', attr_t, seq_along(g$starts)), sep = \"\\t\")\n  )\n}\nwriteLines(gtf_lines, f_gtf)\n\n# ---- Expression levels, differential expression and batch effect ------------\nbase_mean  <- exp(rnorm(N_GENES, mean = LOG_MEAN_EXPRESSION, sd = SD_LOG_EXPRESSION))\ncandidates <- order(base_mean, decreasing = TRUE)[seq_len(N_GENES %/% 2)]\nde_genes   <- sample(candidates, N_UP + N_DOWN)\ntrue_lfc   <- numeric(N_GENES)\ntrue_lfc[de_genes[seq_len(N_UP)]]          <-  log2(FOLD_CHANGE)\ntrue_lfc[de_genes[N_UP + seq_len(N_DOWN)]] <- -log2(FOLD_CHANGE)\nbatch_effect <- rnorm(N_GENES, mean = 0, sd = BATCH_EFFECT_SD)\nsize_factor  <- runif(nrow(SAMPLES), 0.8, 1.2)\n\ntruth <- data.frame(gene_id = gene_ids, base_mean = round(base_mean, 2),\n                    true_log2FC_treated_vs_control = true_lfc, stringsAsFactors = FALSE)\nwrite.table(truth, f_truth, sep = \"\\t\", quote = FALSE, row.names = FALSE)\n\n# ---- Count matrix: negative binomial counts, genes in rows, samples in columns\ncount_cols <- lapply(seq_len(nrow(SAMPLES)), function(k) {\n  mu <- base_mean * size_factor[k] *\n    (if (SAMPLES$sample_type[k] != \"control\") 2^true_lfc else 1) *\n    exp(batch_effect * (SAMPLES$batch[k] == \"b2\"))\n  rnbinom(N_GENES, mu = mu, size = NB_SIZE)\n})\ncount_matrix <- data.frame(gene_id = gene_ids, do.call(cbind, count_cols), stringsAsFactors = FALSE)\ncolnames(count_matrix) <- c(\"gene_id\", SAMPLES$name)\nif (FORMAT == \"tsv\") {\n  write.table(count_matrix, f_matrix, sep = \"\\t\", quote = FALSE, row.names = FALSE)\n} else {\n  write.csv(count_matrix, f_matrix, row.names = FALSE)\n}\n\n# ---- Sample sheet, contrasts and Data Input values --------------------------\nwrite.table(SAMPLES, f_samples, sep = \",\", quote = FALSE, row.names = FALSE)\n\ncontrasts <- if (DESIGN == \"two\") {\n  data.frame(\n    contrast_name = c(\"treated_vs_control_batch\", \"treated_vs_control\"),\n    case          = c(\"treated\", \"treated\"),\n    control       = c(\"control\", \"control\"),\n    covariates    = c(\"batch\", \"\"),\n    description   = c(\"Treated versus control, adjusted for batch\", \"Treated versus control\"),\n    stringsAsFactors = FALSE\n  )\n} else {\n  data.frame(\n    contrast_name = c(\"treatedA_vs_control\", \"treatedB_vs_control\", \"treated_any_vs_control\"),\n    case          = c(\"treatedA\", \"treatedB\", \"treatedA,treatedB\"),\n    control       = c(\"control\", \"control\", \"control\"),\n    covariates    = c(\"\", \"\", \"batch\"),\n    description   = c(\"Treatment A versus control\", \"Treatment B versus control\",\n                      \"Both treatments versus control, adjusted for batch\"),\n    stringsAsFactors = FALSE\n  )\n}\nwrite.table(contrasts, f_contrasts, sep = \"\\t\", quote = FALSE, row.names = FALSE)\n\njsonlite::write_json(\n  list(COUNT_MATRIX = f_matrix, SAMPLE_SHEET = f_samples, CONTRASTS = f_contrasts,\n       GTF = f_gtf, ORGANISM = ORGANISM),\n  f_input, pretty = TRUE, auto_unbox = TRUE\n)\n\nlib_sizes <- colSums(count_matrix[, -1])\ncat(\"Test data written to the working directory.\\n\")\ncat(\"Count matrix: \", N_GENES, \" genes x \", nrow(SAMPLES), \" samples (\", FORMAT, \"), \",\n    min(lib_sizes), \" to \", max(lib_sizes), \" counts per sample.\\n\", sep = \"\")\ncat(\"Groups: \", paste(unique(SAMPLES$sample_type), collapse = \", \"), \".\\n\", sep = \"\")\ncat(\"True DE genes (every treated group vs control): \", N_UP, \" up, \", N_DOWN, \" down; see \", f_truth, \".\\n\", sep = \"\")\ncat(\"Data Input values written to \", f_input, \".\\n\", sep = \"\")",
+      "test_setup_language": "r",
+      "node_type": "data_input",
+      "bindings": {
+        "COUNT_MATRIX": {
+          "value": "",
+          "description": "Table of raw gene counts located in the recipe root, tab- or comma-delimited, with one row per gene and one column per sample. The first column holds the gene identifiers and the header holds the sample names. Counts must be raw, not normalized; non-integer values, such as estimated counts, are rounded."
+        },
+        "SAMPLE_SHEET": {
+          "value": "",
+          "description": "CSV file with one row per sample, located in the recipe root. Required columns: name (sample name as in the count matrix header; letters, digits, underscore, dot and hyphen only) and sample_type (group label used for the comparisons, for example control or treated). Optional columns: any further columns, such as batch or sex, which can be used as covariates in the contrast table. Columns describing sequencing files (reads, reads2) are ignored."
+        },
+        "CONTRASTS": {
+          "value": "",
+          "description": "Tab-delimited table of differential expression analyses, located in the recipe root, with one analysis per row. Required columns: contrast_name (unique; letters, digits, underscore, dot and hyphen only), case and control, which are values of the sample_type column in the sample sheet; several values can be listed separated by commas. Optional columns: covariates (comma-separated sample sheet columns to adjust for, treated as categorical) and description (free text shown in the report)."
+        },
+        "GTF": {
+          "value": "",
+          "description": "Optional. Gene annotation in uncompressed GTF format, located in the recipe root, used to add gene names to the results. Its gene_id values must match the gene identifiers of the count matrix. Without it, the identifiers are used as names."
+        },
+        "ORGANISM": {
+          "value": "",
+          "description": "Optional. Organism for GO term enrichment, written as for g:Profiler: the first letter of the genus followed by the species name, for example hsapiens, mmusculus or dmelanogaster. If empty, the GO term enrichment is skipped."
+        }
+      }
+    },
+    {
+      "id": "data_output",
+      "name": "Data Output",
+      "description": "This will be automatically populated as the workflow runs.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_output"
+    },
+    {
+      "id": "node_1793698757439",
+      "name": "Validate Inputs",
+      "description": "Validates the count matrix, the sample sheet, the analysis table and the optional annotation and organism, matches the samples to the matrix columns, and writes the cleaned tables used by the other nodes.",
+      "kind": "script",
+      "path": "template_code/validate_inputs.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1793698766587",
+      "name": "Normalize Counts",
+      "description": "Estimates the DESeq2 size factors (median-of-ratios) from the gene count matrix and writes the normalized counts and the size factors of each sample.",
+      "kind": "script",
+      "path": "template_code/normalize_counts.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1793698777171",
+      "name": "Differential Expression Reports",
+      "description": "Runs DESeq2 for every requested analysis on the count matrix, writes an HTML report with diagnostic plots and GO enrichment for each, and collates the results of all analyses.",
+      "kind": "script",
+      "path": "template_code/differential_expression_reports.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1793698785357",
+      "name": "Final Report",
+      "description": "Gathers the input summary, the per-sample counts and size factors, and the differential expression results into one report, with links to every detailed report and result file.",
+      "kind": "script",
+      "path": "template_code/final_report.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1793698757439"
+    },
+    {
+      "from": "node_1793698757439",
+      "to": "node_1793698766587"
+    },
+    {
+      "from": "node_1793698757439",
+      "to": "node_1793698777171"
+    },
+    {
+      "from": "node_1793698766587",
+      "to": "node_1793698785357"
+    },
+    {
+      "from": "node_1793698777171",
+      "to": "node_1793698785357"
+    }
+  ]
+}

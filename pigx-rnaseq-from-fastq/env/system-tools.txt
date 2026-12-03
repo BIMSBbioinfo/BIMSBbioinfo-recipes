@@ -1,0 +1,9 @@
+fastp>=1.4.0
+gffread>=0.12.9
+hisat2>=2.2.3
+megadepth>=1.2.0
+multiqc>=1.35
+pandoc>=3.9.0.2
+salmon>=2.8.0
+samtools>=1.24
+star>=2.7.11b

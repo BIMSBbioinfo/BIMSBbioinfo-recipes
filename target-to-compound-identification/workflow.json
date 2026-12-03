@@ -1,0 +1,362 @@
+{
+  "id": "target-to-compound-identification",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the target, species, desired mechanism, ChEMBL activity filters, mechanism vocabulary, selectivity policy, ranking weights, and report settings for target-to-compound identification. These inputs define how the workflow resolves a biological target, retrieves compounds and measured activities, filters assay context, evaluates mechanism/selectivity evidence, ranks candidate test compounds, and reports evidence gaps. Missing off-target evidence must remain unknown_selectivity.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "TARGET_QUERY_FILE": {
+          "value": "input/target_query.tsv",
+          "description": "Main target request. Contains target identifier, identifier type, species, desired mechanism/action, therapeutic context, and maximum compounds. Current example: human EGFR, inhibition."
+        },
+        "ACTIVITY_FILTERS_FILE": {
+          "value": "input/activity_filters.tsv",
+          "description": "Rules for filtering ChEMBL activity records: activity type, units, relation, organism, assay type, target/assay confidence, potency limit, and max rows per compound."
+        },
+        "MECHANISM_TERMS_FILE": {
+          "value": "input/mechanism_terms.tsv",
+          "description": "Vocabulary mapping desired mechanisms like inhibition, activation, or binding to preferred, compatible, cautionary, and excluded ChEMBL action terms."
+        },
+        "SELECTIVITY_SETTINGS_FILE": {
+          "value": "input/selectivity_settings.tsv",
+          "description": "Rules for inspecting off-target evidence. Defines potency thresholds, fold-margin logic, max off-target rows, and the required unknown_selectivity label for missing data."
+        },
+        "RANKING_RULES_FILE": {
+          "value": "input/ranking_rules.tsv",
+          "description": "Deterministic ranking weights for potency, target confidence, assay relevance, mechanism match, evidence depth, and selectivity support."
+        },
+        "REPORT_SETTINGS_FILE": {
+          "value": "input/report_settings.tsv",
+          "description": "Final report/display settings such as top-N compounds, plot size limits, whether to keep raw activity/off-target tables, and report title."
+        }
+      }
+    },
+    {
+      "id": "node_1789380284421",
+      "name": "Validate Target-to-compound Inputs",
+      "description": "Validates the target-to-compound recipe inputs before any public database retrieval. It checks the target request, assay/activity filters, mechanism vocabulary, selectivity settings, ranking weights, and report settings; writes standardized validated input tables to data/processed/; and stops only on true blocking errors.",
+      "kind": "script",
+      "path": "template_code/validate_target_to_compound_inputs.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380297502",
+      "name": "Resolve Target Identifier",
+      "description": "Resolves the requested target identifier into candidate ChEMBL target records. It accepts gene symbols, UniProt accessions, Ensembl IDs, or direct ChEMBL target IDs, queries the ChEMBL target API, keeps organism and component metadata, ranks target-resolution candidates, and writes the selected target plus all candidate mappings for downstream activity retrieval.",
+      "kind": "script",
+      "path": "template_code/resolve_target_identifier.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380309590",
+      "name": "Retrieve ChEMBL Target Metadata",
+      "description": "Retrieves detailed ChEMBL metadata for the resolved target record. It records target type, organism, components, UniProt accessions, component synonyms, cross-references, and useful provenance so downstream activity and mechanism nodes know exactly which ChEMBL target was used.",
+      "kind": "script",
+      "path": "template_code/retrieve_chembl_target_metadata.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380322811",
+      "name": "Retrieve Target Activities and Assays",
+      "description": "Retrieves measured ChEMBL activity records for the resolved target and joins assay metadata. It keeps raw activity records, annotates standardized potency in nM, attaches assay confidence/context, records exact retrieval provenance, and writes a target-level activity table for filtering and compound ranking downstream.",
+      "kind": "script",
+      "path": "template_code/retrieve_target_activities_and_assays.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380334488",
+      "name": "Retrieve Target Mechanism Annotation",
+      "description": "Retrieves ChEMBL mechanism-of-action annotations for compounds linked to the resolved target. It compares ChEMBL action terms against the requested mechanism vocabulary, labels mechanism matches as preferred, compatible, cautionary, excluded, unmatched, or not evaluated, and writes compound-level mechanism evidence for downstream compound deduplication and ranking.",
+      "kind": "script",
+      "path": "template_code/retrieve_target_mechanism_annotation.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380351146",
+      "name": "Standardize and Deduplicate Compounds",
+      "description": "Collapses retrieved target activity rows into one candidate-compound record per ChEMBL molecule. It joins mechanism annotations, keeps the best on-target potency and evidence counts, marks mechanism-match status, preserves source activity IDs, and writes a deduplicated compound table for structure/property retrieval and downstream filtering.",
+      "kind": "script",
+      "path": "template_code/standardize_and_deduplicate_compounds.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380399222",
+      "name": "Retrieve Compound Structures and Properties",
+      "description": "Retrieves ChEMBL molecule records and PubChem properties for the strongest deduplicated candidate compounds. It adds canonical/isomeric SMILES, InChIKey, molecular formula, molecular weight, logP/TPSA/HBD/HBA where available, clinical phase, approval/safety metadata, and structure provenance for downstream filtering, ranking, and reporting.",
+      "kind": "script",
+      "path": "template_code/retrieve_compound_structures_and_properties.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380428842",
+      "name": "Retrieve Off-target and Selectivity Evidence",
+      "description": "Retrieves ChEMBL activity records for each candidate compound against targets other than the requested target. It summarizes best off-target potency, counts potent off-targets, estimates measured selectivity when possible, and explicitly labels compounds with no off-target measurements as unknown_selectivity.",
+      "kind": "script",
+      "path": "template_code/retrieve_off_target_and_selectivity_evidence.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380369957",
+      "name": "Filter Assay Context",
+      "description": "Filters the raw ChEMBL target activity table using the validated assay/activity rules. It keeps relevant activity records for the requested species and target context, annotates which filters each row passed, computes an assay relevance score, and writes compound-level filtered activity evidence for downstream deterministic ranking.",
+      "kind": "script",
+      "path": "template_code/filter_assay_context.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380448510",
+      "name": "Rank Candidate Test Compounds",
+      "description": "Ranks candidate compounds deterministically for testing the requested target. It combines potency, target/assay confidence, assay relevance, mechanism match, evidence depth, selectivity support, and basic property cautions. It never treats missing selectivity as favorable; missing off-target evidence remains unknown_selectivity.",
+      "kind": "script",
+      "path": "template_code/rank_candidate_test_compounds.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380517131",
+      "name": "Plot Target-compound Results",
+      "description": "Creates plots for the target-to-compound workflow. It visualizes the ranked compound shortlist, potency versus ranking score, ranking component scores, mechanism classes, selectivity labels, and evidence-gap categories. It writes PNG plots, a plot manifest, a plotting summary, and an HTML plot index without changing compound ranks or evidence labels.",
+      "kind": "script",
+      "path": "template_code/plot_target_compound_results.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380527341",
+      "name": "Summarize Evidence Gaps",
+      "description": "Summarizes evidence gaps and review flags for the ranked compound shortlist. It identifies missing or weak mechanism evidence, unknown selectivity, potent off-target activity, missing structures/properties, weak assay support, and property liabilities, then writes a compound-level review table plus a compact flag summary for the final report.",
+      "kind": "script",
+      "path": "template_code/summarize_evidence_gaps.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789380545437",
+      "name": "Final Target-to-compound Report",
+      "description": "Collects the target-to-compound workflow outputs into a final report. It exports compact machine-readable result tables, records data provenance and evidence caveats, checks that required outputs exist, links the generated plots, and writes outputs/report.html. It does not rerank compounds or change any upstream evidence labels.",
+      "kind": "script",
+      "path": "template_code/final_target_to_compound_report.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "data_output",
+      "name": "Data Output",
+      "description": "This will be automatically populated as the workflow runs.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_output"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1789380284421"
+    },
+    {
+      "from": "node_1789380284421",
+      "to": "node_1789380297502"
+    },
+    {
+      "from": "node_1789380297502",
+      "to": "node_1789380309590"
+    },
+    {
+      "from": "node_1789380309590",
+      "to": "node_1789380322811"
+    },
+    {
+      "from": "node_1789380309590",
+      "to": "node_1789380334488"
+    },
+    {
+      "from": "node_1789380322811",
+      "to": "node_1789380351146"
+    },
+    {
+      "from": "node_1789380334488",
+      "to": "node_1789380351146"
+    },
+    {
+      "from": "node_1789380322811",
+      "to": "node_1789380369957"
+    },
+    {
+      "from": "node_1789380334488",
+      "to": "node_1789380369957"
+    },
+    {
+      "from": "node_1789380351146",
+      "to": "node_1789380399222"
+    },
+    {
+      "from": "node_1789380399222",
+      "to": "node_1789380369957"
+    },
+    {
+      "from": "node_1789380351146",
+      "to": "node_1789380428842"
+    },
+    {
+      "from": "node_1789380428842",
+      "to": "node_1789380448510"
+    },
+    {
+      "from": "node_1789380399222",
+      "to": "node_1789380448510"
+    },
+    {
+      "from": "node_1789380369957",
+      "to": "node_1789380448510"
+    },
+    {
+      "from": "node_1789380448510",
+      "to": "node_1789380517131"
+    },
+    {
+      "from": "node_1789380448510",
+      "to": "node_1789380527341"
+    },
+    {
+      "from": "node_1789380527341",
+      "to": "node_1789380545437"
+    },
+    {
+      "from": "node_1789380517131",
+      "to": "node_1789380545437"
+    },
+    {
+      "from": "node_1789380545437",
+      "to": "data_output"
+    }
+  ]
+}

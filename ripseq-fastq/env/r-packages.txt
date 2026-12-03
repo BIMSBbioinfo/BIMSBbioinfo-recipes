@@ -1,0 +1,8 @@
+bioconductor-deseq2>=1.50.2
+bioconductor-genomicranges>=1.62.1
+bioconductor-rsamtools>=2.26.0
+bioconductor-rtracklayer>=1.70.1
+bioconductor-s4vectors>=0.48.0
+bioconductor-summarizedexperiment>=1.40.0
+r-genomicalignments>=1.46.0
+r-jsonlite>=2.0.0

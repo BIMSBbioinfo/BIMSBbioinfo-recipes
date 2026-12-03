@@ -1,0 +1,379 @@
+{
+  "id": "transcription-factor-and-pathway-activity-inference",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the signed gene-statistic table, species/network configuration, optional expression matrix, sample metadata, contrast definition, and activity-inference parameters for transcription-factor and pathway-activity inference. The workflow uses these inputs to resolve genes, retrieve TF/pathway networks, match measured genes to network targets, compute inferred regulator/pathway activity scores, and report coverage and supporting genes. These activities are inferred from expression patterns, not direct measurements or proof of causality.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "SIGNED_GENE_STATISTICS_FILE": {
+          "value": "input/signed_gene_statistics.tsv",
+          "description": "Required signed gene-level statistics for one contrast. Contains gene_symbol, contrast_id, log2_fold_change, statistic, p-values, base expression, biotype, and notes. This is the main input for regulator/pathway activity inference."
+        },
+        "ACTIVITY_INFERENCE_PARAMETERS_FILE": {
+          "value": "input/activity_inference_parameters.tsv",
+          "description": "Required analysis settings: species, column names, missing-gene policy, duplicate handling, minimum target coverage, multiple-testing method, top-N reporting limits, and causality caveat."
+        },
+        "NETWORK_SOURCES_FILE": {
+          "value": "input/network_sources.tsv",
+          "description": "Required network configuration. Defines CollecTRI for TF-target inference and PROGENy for pathway-signature inference through decoupler/OmniPath."
+        },
+        "CONTRASTS_FILE": {
+          "value": "input/contrasts.tsv",
+          "description": "Required contrast definition for comparing treated versus control samples. Used to keep the signed statistics and optional sample-level branch aligned."
+        },
+        "EXPRESSION_MATRIX_FILE": {
+          "value": "input/expression_matrix.tsv",
+          "description": "Optional but provided. Log2-normalized expression matrix with genes as rows and samples as columns. Enables sample-level activity inference if the downstream nodes support it."
+        },
+        "SAMPLE_METADATA_FILE": {
+          "value": "input/sample_metadata.tsv",
+          "description": "Optional but provided. Describes sample condition, batch, replicate, treatment, and timepoint for the expression matrix."
+        }
+      }
+    },
+    {
+      "id": "node_1789461140088",
+      "name": "Validate Activity-inference Inputs",
+      "description": "Validates the signed gene-statistic table, species/settings, network-source configuration, contrast table, and optional expression matrix/sample metadata. It checks required columns, numeric signed statistics, duplicate or unresolved gene symbols, network settings, and expression/sample alignment. It writes validated copies for downstream nodes and stops only on true schema or file errors.",
+      "kind": "script",
+      "path": "template_code/validate_activity_inference_inputs.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461153803",
+      "name": "Prepare Signed Gene Statistics",
+      "description": "Prepares the signed gene-level statistic table for regulator and pathway activity inference. It reads the validated input tables, applies the configured column mapping, removes unusable rows, resolves duplicate gene/contrast rows according to policy, selects the primary signed activity statistic, and writes one clean row per gene per contrast. This node does not retrieve networks and does not infer activities.",
+      "kind": "script",
+      "path": "template_code/prepare_signed_gene_statistics.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461166183",
+      "name": "Prepare Optional Expression Matrix",
+      "description": "Prepares the optional sample-level expression branch. It reads the validated expression matrix, sample metadata, contrasts, and parameters; checks sample alignment; removes unusable expression rows; resolves duplicate genes; writes an analysis-ready expression matrix and matching metadata. If expression inputs are absent, it writes a skipped summary rather than failing the core signed-statistic workflow.",
+      "kind": "script",
+      "path": "template_code/prepare_optional_expression_matrix.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461175753",
+      "name": "Resolve Gene Identifiers",
+      "description": "Normalizes gene identifiers from the prepared signed-statistic table and optional expression matrix. It creates a unified gene universe, applies conservative alias handling for known naming edge cases, flags symbols likely to have poor network coverage, checks consistency between signed statistics and expression data, and writes resolved gene tables for downstream network matching.",
+      "kind": "script",
+      "path": "template_code/resolve_gene_identifiers.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461197212",
+      "name": "Retrieve TF Target Networks",
+      "description": "Retrieves the transcription-factor target network configured in network_sources.tsv, currently CollecTRI for human TF-target inference. It uses decoupleR or OmnipathR when available, with a direct OmniPath web-service fallback. It writes the full TF-target network, the subset matching measured genes, regulator coverage candidates, retrieval audit files, and a short HTML report.",
+      "kind": "script",
+      "path": "template_code/retrieve_tf_target_networks.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461211143",
+      "name": "Retrieve Pathway Response Signatures",
+      "description": "Retrieves pathway-response signatures for pathway activity inference, currently PROGENy. It uses the configured source in network_sources.tsv, loads pathway-gene weights through decoupleR, the R progeny package, or the official PROGENy model file fallback, then writes the full signature table, measured-gene subset, pathway coverage candidates, retrieval audit, and report.",
+      "kind": "script",
+      "path": "template_code/retrieve_pathway_response_signatures.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461221575",
+      "name": "Match Genes to Networks",
+      "description": "Matches the prepared signed gene statistics to the retrieved TF-target and pathway-response networks. It creates target-level matched feature tables, reports network coverage per regulator/pathway, and lists measured genes that are not represented in either network. This node does not infer activity scores yet.",
+      "kind": "script",
+      "path": "template_code/match_genes_to_networks.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461253248",
+      "name": "Infer Sample-level Activities",
+      "description": "Infers per-sample TF and pathway activity scores from the prepared expression matrix and the matched network target features. It uses only regulators/pathways that passed coverage gates, then compares inferred activity between sample groups when metadata and contrasts are available. These are inferred activities from expression patterns, not direct measurements or causal proof.",
+      "kind": "script",
+      "path": "template_code/infer_sample_level_activities.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461280247",
+      "name": "Check Regulator and Pathway Coverage",
+      "description": "Checks whether each TF or pathway has enough measured target genes to support activity inference. It reads the matched network-feature tables, applies the configured minimum target-count thresholds, writes coverage gates for downstream inference nodes, and reports low-coverage regulators/pathways and unmatched measured genes. It does not infer activity scores.",
+      "kind": "script",
+      "path": "template_code/check_regulator_and_pathway_coverage.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461291467",
+      "name": "Infer TF Activities",
+      "description": "Infers transcription-factor activity from matched TF-target edges and signed gene statistics. It uses only regulators that passed the coverage gate, collapses duplicate regulator-target edges, computes deterministic weighted activity scores, adjusted p-values, direction calls, confidence labels, and top supporting genes. These are inferred activities, not direct TF measurements or causal proof.",
+      "kind": "script",
+      "path": "template_code/infer_tf_activities.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461302451",
+      "name": "Infer Pathway Activities",
+      "description": "Infers pathway activity from matched PROGENy pathway-response signatures and signed gene statistics. It uses only pathways that passed the coverage gate, computes deterministic weighted activity scores, adjusted p-values, direction calls, confidence labels, and top supporting genes. These are inferred pathway activities, not direct pathway measurements or causal proof.",
+      "kind": "script",
+      "path": "template_code/infer_pathway_activities.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461317220",
+      "name": "Summarize Regulator Evidence",
+      "description": "Combines TF activity scores, pathway activity scores, sample-level activity contrasts, coverage gates, and supporting target genes into final evidence-summary tables. It ranks inferred regulators/pathways for reporting, records caveats, and writes review queues for weak or low-confidence calls. It does not retrieve new data and does not use LLM interpretation.",
+      "kind": "script",
+      "path": "template_code/summarize_regulator_evidence.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461345017",
+      "name": "Plot Activity Results",
+      "description": "Creates plots for inferred TF and pathway activity results. It visualizes top activity scores, TF/pathway rankings, activity-call counts, confidence classes, coverage, sample-level activity differences, measured target support, and manual-review categories. It writes plot files, a manifest, a summary table, and an HTML plot index.",
+      "kind": "script",
+      "path": "template_code/plot_activity_results.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1789461357058",
+      "name": "Final TF and Pathway Activity Report",
+      "description": "Collects the inferred TF/pathway activity outputs into a final report. It checks required result tables, links plots, writes machine-readable manifests, summarizes top regulators/pathways, coverage, sample-level activity, review flags, and keeps the caveat explicit that these are inferred activities rather than direct measurements or proof of causality.",
+      "kind": "script",
+      "path": "template_code/final_tf_and_pathway_activity_report.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "data_output",
+      "name": "Data Output",
+      "description": "This will be automatically populated as the workflow runs.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_output"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1789461140088"
+    },
+    {
+      "from": "node_1789461140088",
+      "to": "node_1789461153803"
+    },
+    {
+      "from": "node_1789461140088",
+      "to": "node_1789461166183"
+    },
+    {
+      "from": "node_1789461153803",
+      "to": "node_1789461175753"
+    },
+    {
+      "from": "node_1789461166183",
+      "to": "node_1789461175753"
+    },
+    {
+      "from": "node_1789461175753",
+      "to": "node_1789461197212"
+    },
+    {
+      "from": "node_1789461175753",
+      "to": "node_1789461211143"
+    },
+    {
+      "from": "node_1789461197212",
+      "to": "node_1789461221575"
+    },
+    {
+      "from": "node_1789461211143",
+      "to": "node_1789461221575"
+    },
+    {
+      "from": "node_1789461221575",
+      "to": "node_1789461253248"
+    },
+    {
+      "from": "node_1789461166183",
+      "to": "node_1789461253248"
+    },
+    {
+      "from": "node_1789461221575",
+      "to": "node_1789461280247"
+    },
+    {
+      "from": "node_1789461280247",
+      "to": "node_1789461291467"
+    },
+    {
+      "from": "node_1789461280247",
+      "to": "node_1789461302451"
+    },
+    {
+      "from": "node_1789461291467",
+      "to": "node_1789461317220"
+    },
+    {
+      "from": "node_1789461302451",
+      "to": "node_1789461317220"
+    },
+    {
+      "from": "node_1789461253248",
+      "to": "node_1789461317220"
+    },
+    {
+      "from": "node_1789461317220",
+      "to": "node_1789461345017"
+    },
+    {
+      "from": "node_1789461345017",
+      "to": "node_1789461357058"
+    },
+    {
+      "from": "node_1789461357058",
+      "to": "data_output"
+    }
+  ]
+}

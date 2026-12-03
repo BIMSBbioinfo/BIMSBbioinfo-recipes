@@ -1,0 +1,197 @@
+{
+  "id": "target-chembl-lookup-and-analog-discovery",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Define the protein target or compound query, plus ChEMBL activity filters, analog-search limits, and PubChem safety annotation settings.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "TARGET": {
+          "value": "",
+          "description": "Protein target to search in ChEMBL. Use a gene symbol, protein name, UniProt-style name, or ChEMBL target ID. Required unless a compound query is provided."
+        },
+        "SPECIES": {
+          "value": "",
+          "description": "Organism used to select the ChEMBL target when multiple targets match the query."
+        },
+        "MECHANISM": {
+          "value": "",
+          "description": "Optional mechanism term used to prioritize compounds with matching mechanism evidence in ChEMBL. Leave empty if no mechanism should be preferred."
+        },
+        "MIN_PCHEMBL": {
+          "value": "",
+          "description": "Minimum pChEMBL potency threshold. Higher values keep only more potent activity records."
+        },
+        "TOP_N_TABLE": {
+          "value": "",
+          "description": "Number of top ranked compounds to include in summary tables and safety annotation."
+        },
+        "TOP_N_SELECTIVITY": {
+          "value": "",
+          "description": "Number of top ranked compounds to check for off-target ChEMBL activity when estimating selectivity."
+        },
+        "TOP_N_FULL": {
+          "value": "",
+          "description": "Maximum number of ranked parent compounds to write to the full output table."
+        },
+        "QUERY_SMILES": {
+          "value": "",
+          "description": "Optional compound structure as a SMILES string. If provided, analog discovery starts from this compound."
+        },
+        "QUERY_CHEMBL_ID": {
+          "value": "",
+          "description": "Optional ChEMBL molecule ID. If provided, analog discovery starts from this compound."
+        },
+        "QUERY_PUBCHEM_CID": {
+          "value": "",
+          "description": "Optional PubChem compound ID. If provided, analog discovery starts from this compound."
+        },
+        "SIMILARITY_THRESHOLD": {
+          "value": "",
+          "description": "Minimum structural similarity required for reported analogs, using RDKit Morgan fingerprints and Tanimoto similarity."
+        },
+        "MAX_ANALOGS": {
+          "value": "",
+          "description": "Maximum number of analog compounds to return after similarity ranking."
+        },
+        "CHEMBL_LIMIT": {
+          "value": "",
+          "description": "Maximum number of candidate analogs requested from ChEMBL before RDKit reranking."
+        },
+        "PUBCHEM_LIMIT": {
+          "value": "",
+          "description": "Maximum number of candidate analogs requested from PubChem before RDKit reranking."
+        },
+        "FETCH_PUBCHEM_SAFETY": {
+          "value": "",
+          "description": "Retrieve PubChem safety and toxicity annotations when available. Missing annotations do not imply that a compound is safe."
+        }
+      }
+    },
+    {
+      "id": "data_output",
+      "name": "Data Output",
+      "description": "This will be automatically populated as the workflow runs.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_output"
+    },
+    {
+      "id": "node_1790610450632",
+      "name": "Validate Parameters",
+      "description": "Validate the input parameters and write the target-ranking and analog-search configuration files used by the downstream ChEMBL and PubChem analysis scripts.",
+      "kind": "script",
+      "path": "template_code/validate_parameters.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790611005070",
+      "name": "Rank Target Compounds",
+      "description": "Rank protein-target compounds from ChEMBL activity data, collapse duplicate parent structures, estimate mechanism and selectivity evidence, resolve PubChem identifiers for the top ranked compounds, and write ranked compound tables, structure previews, target metadata, summary statistics, and potency distribution plots.",
+      "kind": "script",
+      "path": "template_code/rank_target_compounds.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790611023894",
+      "name": "Discover Structural Analogs",
+      "description": "Discover structurally similar compounds for the selected query compound, rank candidates by RDKit Morgan fingerprint Tanimoto similarity, annotate basic compound properties and known bioactivity when available, and write analog tables, query metadata, structure previews, summary statistics, and similarity distribution plots.",
+      "kind": "script",
+      "path": "template_code/discover_structural_analogs.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790611048932",
+      "name": "Fetch PubChem Safety",
+      "description": "Fetch PubChem safety and toxicity annotations for the ranked target compounds and discovered analogs, summarize available LCSS/GHS/toxicity information, and write safety tables, JSON records, status counts, and a node manifest.",
+      "kind": "script",
+      "path": "template_code/fetch_pubchem_safety.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790611081256",
+      "name": "Compile Output Report",
+      "description": "Compile the ranked target compounds, structural analogs, PubChem safety annotations, JSON summaries, and generated figures into a generic output report and artifact ledger.",
+      "kind": "script",
+      "path": "template_code/compile_output_report.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1790610450632"
+    },
+    {
+      "from": "node_1790610450632",
+      "to": "node_1790611005070"
+    },
+    {
+      "from": "node_1790610450632",
+      "to": "node_1790611023894"
+    },
+    {
+      "from": "node_1790611005070",
+      "to": "node_1790611023894"
+    },
+    {
+      "from": "node_1790611005070",
+      "to": "node_1790611048932"
+    },
+    {
+      "from": "node_1790611023894",
+      "to": "node_1790611048932"
+    },
+    {
+      "from": "node_1790611023894",
+      "to": "node_1790611081256"
+    },
+    {
+      "from": "node_1790611048932",
+      "to": "node_1790611081256"
+    },
+    {
+      "from": "node_1790611005070",
+      "to": "node_1790611081256"
+    }
+  ]
+}

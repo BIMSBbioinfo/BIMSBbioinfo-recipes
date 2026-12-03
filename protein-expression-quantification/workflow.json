@@ -1,0 +1,272 @@
+{
+  "id": "protein-expression-quantification-linux",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the quantitative proteomics input files and analysis settings. The workflow starts from a protein abundance matrix produced by upstream mass-spectrometry software, together with sample metadata, contrast definitions, optional protein annotations, and optional protein-set definitions for downstream enrichment.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "ABUNDANCE_MATRIX": {
+          "value": "input/protein_abundance.tsv",
+          "description": "Protein-by-sample raw abundance/intensity table."
+        },
+        "SAMPLE_METADATA": {
+          "value": "input/sample_metadata.tsv",
+          "description": "Sample condition, batch, run, and replicate metadata."
+        },
+        "CONTRASTS": {
+          "value": "input/contrasts.tsv",
+          "description": "Differential abundance contrast definitions."
+        },
+        "PROTEIN_ANNOTATION": {
+          "value": "input/reference/protein_annotation.tsv",
+          "description": "Protein/gene annotations for reports."
+        },
+        "PROTEIN_SETS": {
+          "value": "input/reference/protein_sets.gmt",
+          "description": "Protein sets for optional enrichment."
+        },
+        "NORMALIZATION_METHOD": {
+          "value": "quantile",
+          "description": "Normalization method."
+        },
+        "IMPUTATION_METHOD": {
+          "value": "left_shift",
+          "description": "Missing-value handling strategy."
+        },
+        "FDR_THRESHOLD": {
+          "value": "0.05",
+          "description": "Adjusted p-value cutoff."
+        },
+        "LOG2FC_THRESHOLD": {
+          "value": "1.0",
+          "description": "Fold-change cutoff on log2 scale."
+        }
+      }
+    },
+    {
+      "id": "node_1782984120024",
+      "name": "Validate Protein Quant Inputs",
+      "description": "Validates the protein quantification workflow inputs before analysis. It checks that the abundance matrix, sample metadata, contrast table, and optional annotation resources exist and are readable; verifies that sample names match between the abundance matrix and metadata; confirms that protein identifiers are present and unique; checks that abundance values are numeric and non-negative when present; summarizes missing values; and validates that requested contrasts refer to metadata columns and group labels that exist.",
+      "kind": "script",
+      "path": "template_code/validate_protein_quant_inputs.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782984144943",
+      "name": "Prepare Sample Metadata",
+      "description": "Validates the protein quantification workflow inputs before analysis. It checks that the abundance matrix, sample metadata, contrast table, and optional annotation resources exist and are readable; verifies that sample names match between the abundance matrix and metadata; confirms that protein identifiers are present and unique; checks that abundance values are numeric and non-negative when present; summarizes missing values; and validates that requested contrasts refer to metadata columns and group labels that exist.",
+      "kind": "script",
+      "path": "template_code/prepare_sample_metadata.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782984163627",
+      "name": "Clean Protein Abundance Matrix",
+      "description": "Cleans the protein abundance matrix for downstream normalization and differential abundance analysis. It reads the validated abundance matrix and prepared sample metadata, identifies protein/sample columns, removes duplicate protein identifiers, preserves protein annotation columns, converts abundance values to numeric values, records missing-value patterns, filters proteins with excessive missingness, and writes a clean sample-ordered abundance matrix.",
+      "kind": "script",
+      "path": "template_code/clean_protein_abundance_matrix.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782984184875",
+      "name": "Normalize Protein Abundances",
+      "description": "Normalizes cleaned protein abundance values for downstream QC and differential abundance analysis. It reads the cleaned protein abundance matrix, applies log2 transformation, imputes missing values using a left-shifted low-abundance strategy, performs quantile or median normalization depending on the input setting, writes normalized protein abundances, and records imputation and normalization summaries.",
+      "kind": "script",
+      "path": "template_code/normalize_protein_abundances.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782984210651",
+      "name": "Differential Protein Abundance",
+      "description": "Runs differential protein abundance analysis for each contrast defined in the prepared contrast table. It uses normalized log2 protein abundances, compares numerator and denominator sample groups, computes mean abundance, log2 fold change, Welch t-test p-values, Benjamini-Hochberg adjusted p-values, significance calls, and writes one result table per contrast plus a global contrast summary.",
+      "kind": "script",
+      "path": "template_code/differential_protein_abundance.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782984286408",
+      "name": "Protein Abundance QC",
+      "description": "Generates quality-control summaries and plots for the protein abundance workflow. It uses the cleaned and normalized abundance matrices to summarize sample distributions, missingness, sample correlations, and metadata group structure. It writes QC tables, SVG plots, and an HTML report that can be linked from the final workflow index.",
+      "kind": "script",
+      "path": "template_code/protein_abundance_qc.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782984315552",
+      "name": "Summarize Significant Proteins",
+      "description": "Summarizes significant differentially abundant proteins across all contrasts. It reads the differential protein abundance results, collects significant proteins, annotates recurring hits across contrasts, separates up- and down-regulated proteins, compares against optional expected validation labels when available, and writes summary tables plus a compact HTML report.",
+      "kind": "script",
+      "path": "template_code/summarize_significant_proteins.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782988649927",
+      "name": "Protein Set Enrichment",
+      "description": "Tests whether significant differentially abundant proteins are enriched in predefined protein sets. It reads significant protein summaries, all tested differential abundance results, and the GMT protein-set file from the input configuration. For each contrast and direction, it performs over-representation analysis against the tested protein background and writes enrichment tables plus an HTML report.",
+      "kind": "script",
+      "path": "template_code/protein_set_enrichment.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782984347772",
+      "name": "Final Protein Expression Report Index",
+      "description": "Collects the main outputs from the protein expression quantification workflow and writes a final HTML index plus a JSON manifest. The report links to input validation, prepared metadata, cleaned abundance matrices, normalized abundances, QC plots, differential protein abundance results, and significant protein summaries.",
+      "kind": "script",
+      "path": "template_code/final_protein_expression_report_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1782984120024"
+    },
+    {
+      "from": "node_1782984120024",
+      "to": "node_1782984144943"
+    },
+    {
+      "from": "node_1782984120024",
+      "to": "node_1782984163627"
+    },
+    {
+      "from": "node_1782984163627",
+      "to": "node_1782984184875"
+    },
+    {
+      "from": "node_1782984144943",
+      "to": "node_1782984184875"
+    },
+    {
+      "from": "node_1782984144943",
+      "to": "node_1782984210651"
+    },
+    {
+      "from": "node_1782984184875",
+      "to": "node_1782984210651"
+    },
+    {
+      "from": "node_1782984184875",
+      "to": "node_1782984286408"
+    },
+    {
+      "from": "node_1782984210651",
+      "to": "node_1782984315552"
+    },
+    {
+      "from": "node_1782984210651",
+      "to": "node_1782984347772"
+    },
+    {
+      "from": "node_1782984315552",
+      "to": "node_1782984347772"
+    },
+    {
+      "from": "node_1782984286408",
+      "to": "node_1782984347772"
+    },
+    {
+      "from": "node_1782984315552",
+      "to": "node_1782988649927"
+    },
+    {
+      "from": "node_1782984210651",
+      "to": "node_1782988649927"
+    },
+    {
+      "from": "node_1782988649927",
+      "to": "node_1782984347772"
+    }
+  ]
+}

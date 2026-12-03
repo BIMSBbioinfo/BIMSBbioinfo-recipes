@@ -1,0 +1,510 @@
+{
+  "id": "ripseq-fastq-linux",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the RIP-seq FASTQ workflow inputs and analysis settings. The workflow starts from a sample sheet describing RIP/input FASTQ files, experimental conditions, assays, and replicates, plus genome annotation resources, contaminant references, contrast definitions, optional gene annotations, and optional gene sets. These inputs are saved as input.json and passed to downstream nodes for FASTQ validation, read preprocessing, alignment, read counting, RIP enrichment analysis, QC, gene-set enrichment, and final reporting.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "SAMPLE_SHEET": {
+          "value": "input/sample_sheet.csv",
+          "description": "CSV file describing each FASTQ sample, condition, assay type, replicate, read layout, and FASTQ path."
+        },
+        "READS_DIR": {
+          "value": "input/reads",
+          "description": "Directory containing the RIP-seq and input FASTQ files."
+        },
+        "GENOME_FASTA": {
+          "value": "input/reference/genome.fa",
+          "description": "Reference genome FASTA used to build the genome index for alignment."
+        },
+        "ANNOTATION_GTF": {
+          "value": "input/reference/annotation.gtf",
+          "description": "Gene/exon annotation used to count aligned reads per gene."
+        },
+        "CONTAMINANT_FASTA": {
+          "value": "input/reference/contaminants.fa",
+          "description": "rRNA/tRNA/snRNA/adapter contaminant sequences used for depletion before genome alignment."
+        },
+        "CONTRASTS": {
+          "value": "input/contrasts.tsv",
+          "description": "RIP-seq contrast definitions, including RIP vs input and treatment-specific RIP enrichment tests."
+        },
+        "GENE_ANNOTATION": {
+          "value": "input/reference/gene_annotation.tsv",
+          "description": "Gene metadata table with gene IDs, names, biotypes, categories, coordinates, and lengths."
+        },
+        "GENE_SETS": {
+          "value": "input/reference/gene_sets.gmt",
+          "description": "Gene sets used for enrichment analysis of RIP-enriched RNAs."
+        },
+        "MAPPER": {
+          "value": "hisat2",
+          "description": "Alignment backend for mapping reads to the genome."
+        },
+        "STRANDEDNESS": {
+          "value": "unstranded",
+          "description": "Counting mode for reads when assigning alignments to genes."
+        }
+      }
+    },
+    {
+      "id": "node_1783414144039",
+      "name": "Validate RIP-seq FASTQ Inputs",
+      "description": "Validates the RIP-seq FASTQ workflow inputs before preprocessing. It checks that the sample sheet, FASTQ files, genome FASTA, annotation GTF, contaminant FASTA, contrast table, gene annotation, and gene sets exist and are readable. It verifies required sample-sheet columns, sample ID uniqueness, supported read layouts, paired-end FASTQ consistency, RIP/input assay labels, condition labels, contrast compatibility, and basic reference-file structure. It writes validation issues, sample summaries, FASTQ file summaries, and an input summary for downstream nodes.",
+      "kind": "script",
+      "path": "template_code/validate_rip_seq_fastq_inputs.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414164631",
+      "name": "Inspect FASTQ Files",
+      "description": "Inspects RIP-seq FASTQ files after input validation. It reads the sample sheet, scans each FASTQ mate, estimates read counts, read-length distributions, base composition, GC content, mean quality, low-quality read fraction, ambiguous-base fraction, and adapter evidence. It writes per-file and per-sample QC tables, simple SVG plots, adapter summaries, and an HTML report for read-level QC before trimming and contaminant depletion.",
+      "kind": "script",
+      "path": "template_code/inspect_fastq_files.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414245121",
+      "name": "Check Genome Annotation",
+      "description": "Checks that the genome FASTA, annotation GTF, contaminant FASTA, optional gene annotation table, and optional gene sets are readable and mutually consistent. It validates chromosome names, GTF coordinates, exon/gene annotations, gene_id availability for downstream counting, and overlap between annotation genes and optional reporting resources. It writes reference summaries, compatibility checks, issue tables, and a small HTML report for downstream index building and aligned-read counting.",
+      "kind": "script",
+      "path": "template_code/check_genome_annotation.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414395150",
+      "name": "Prepare Sample Metadata",
+      "description": "Creates analysis-ready RIP-seq sample metadata from the FASTQ sample sheet. It standardizes sample, condition, and assay labels, removes FASTQ path columns from the metadata table, validates the contrast definitions against the available sample groups, and writes coldata.tsv, sample_metadata.tsv, prepared contrasts.tsv, and contrast/sample summaries for downstream count collation and RIP enrichment analysis.",
+      "kind": "script",
+      "path": "template_code/prepare_sample_metadata.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414188467",
+      "name": "Trim and QC Reads",
+      "description": "Trims RIP-seq FASTQ reads with Trimmomatic. It reads the validated sample sheet, supports paired-end and single-end samples, writes trimmed FASTQ files into a dedicated output folder, records Trimmomatic logs, counts reads before and after trimming, tracks paired/unpaired outputs, and writes a trimmed-read manifest for contaminant depletion and alignment.",
+      "kind": "script",
+      "path": "template_code/trim_and_qc_reads.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414276044",
+      "name": "Build Contaminant Index",
+      "description": "Builds a Bowtie index from the validated contaminant reference FASTA, typically rRNA/tRNA or other abundant non-target sequences. It writes the Bowtie index files, captures the build log, records a manifest of generated index files, and produces metadata used by the contaminant-depletion node.",
+      "kind": "script",
+      "path": "template_code/build_contaminant_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414294115",
+      "name": "Build Genome Index",
+      "description": "Builds a HISAT2 genome index from the validated genome FASTA for downstream RIP-seq read alignment. It copies the reference FASTA into the node output folder, runs hisat2-build, captures the build log, verifies that index files were produced, and writes a manifest with the index prefix and reference metadata for the alignment node.",
+      "kind": "script",
+      "path": "template_code/build_genome_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414215042",
+      "name": "Deplete rRNA/tRNA Reads",
+      "description": "Removes reads that align to the contaminant reference index, typically rRNA/tRNA and other abundant non-target sequences. It uses Bowtie to detect contaminant-aligning reads, filters those reads from the trimmed FASTQ files while preserving paired-end synchronization, and writes depleted FASTQ files, alignment logs, contaminant SAM files, read-retention summaries, and a manifest for genome alignment.",
+      "kind": "script",
+      "path": "template_code/deplete_rrna_trna_reads.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414316649",
+      "name": "Align RIP-seq Reads",
+      "description": "Aligns contaminant-depleted RIP-seq FASTQ reads to the HISAT2 genome index. It supports paired-end and single-end samples, writes SAM/BAM alignment outputs, sorts and indexes BAM files with samtools, captures per-sample HISAT2 and samtools logs, extracts alignment-rate summaries, and writes a BAM manifest for read counting.",
+      "kind": "script",
+      "path": "template_code/align_rip_seq_reads.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414352648",
+      "name": "Count Aligned Reads",
+      "description": "Counts aligned RIP-seq reads overlapping annotated exon features. It reads the BAM manifest from the alignment node and the GTF annotation from the input configuration, collapses exon intervals by gene_id, counts reads per gene with Bioconductor overlap counting, and writes one count table per sample plus a manifest and summary for downstream RIP count-matrix construction.",
+      "kind": "script",
+      "path": "template_code/count_aligned_reads.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414431445",
+      "name": "Collate RIP Count Matrix",
+      "description": "Combines per-sample gene count files from the aligned-read counting step into a single gene-by-sample raw count matrix. It preserves the sample order from prepared metadata, carries gene names when available, copies prepared metadata and contrasts into the output folder, and writes path metadata so the downstream count-table RIP-seq analysis nodes can reuse the same structure as the count-based recipe.",
+      "kind": "script",
+      "path": "template_code/collate_rip_count_matrix.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414560879",
+      "name": "Validate RIP-seq Count Inputs",
+      "description": "Validates the collated RIP-seq count-table inputs before downstream normalization and enrichment analysis. It checks that the raw gene count matrix, prepared sample metadata, and contrast table exist and are readable; verifies unique feature IDs, numeric non-negative integer counts, sample-name agreement between counts and metadata, RIP/input assay labels, and valid contrast groups; then writes canonical validated copies for downstream RIP-seq count analysis nodes.",
+      "kind": "script",
+      "path": "template_code/validate_rip_seq_count_inputs.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414601416",
+      "name": "Standardize RIP Count Matrix",
+      "description": "Creates a DESeq2-ready raw count matrix from the validated RIP-seq count inputs. It reads the validated count matrix and metadata, preserves metadata sample order, removes all-zero genes, verifies numeric non-negative integer counts, carries gene annotations when available, and writes standardized raw counts for normalization, QC, and RIP enrichment analysis.",
+      "kind": "script",
+      "path": "template_code/standardize_rip_count_matrix.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414634697",
+      "name": "Normalize RIP Counts",
+      "description": "Reads log2‑CPM matrix, applies quantile normalization, saves normalized matrix and a PCA plot.",
+      "kind": "script",
+      "path": "template_code/normalize_rip_counts.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414720052",
+      "name": "RIP Enrichment Analysis",
+      "description": "Tests RIP-seq contrasts defined in the prepared contrast table. For each contrast, it compares normalized RIP/input or condition-specific RIP signal, computes log2 fold change, group means, permutation/Welch-style p-values, Benjamini-Hochberg adjusted p-values, significance calls, and writes one result table and HTML summary per contrast.",
+      "kind": "script",
+      "path": "template_code/rip_enrichment_analysis.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414665881",
+      "name": "RIP-seq QC",
+      "description": "Generates quality-control summaries for the RIP-seq count workflow. It reports library sizes, detected genes, size factors, normalized-count distributions, sample correlations, assay/condition-level summaries, and basic RIP-vs-input signal diagnostics. Outputs are written as TSV tables, SVG plots, a JSON summary, and an HTML QC report.",
+      "kind": "script",
+      "path": "template_code/rip_seq_qc.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414799142",
+      "name": "Summarize Enriched RNAs",
+      "description": "Collects significant RIP-enriched RNAs across all contrasts, summarizes enrichment direction, ranks recurrent enriched RNAs, adds available gene annotations, optionally checks expected enriched RNAs, and writes compact tables plus an HTML summary report for downstream gene-set enrichment and final reporting.",
+      "kind": "script",
+      "path": "template_code/summarize_enriched_rnas.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414837451",
+      "name": "Gene Set Enrichment",
+      "description": "Collects significant RIP-enriched RNAs across all contrasts, summarizes enrichment direction, ranks recurrent enriched RNAs, adds available gene annotations, optionally checks expected enriched RNAs, and writes compact tables plus an HTML summary report for downstream gene-set enrichment and final reporting.",
+      "kind": "script",
+      "path": "template_code/gene_set_enrichment.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783414684697",
+      "name": "Final RIP-seq Report Index",
+      "description": "Collects the main RIP-seq workflow outputs into one final report folder. It writes an HTML index and JSON/TSV manifests linking validation, metadata, standardized counts, normalized counts, QC plots, RIP enrichment results, enriched RNA summaries, and gene-set enrichment outputs.",
+      "kind": "script",
+      "path": "template_code/final_rip_seq_report_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1783414144039"
+    },
+    {
+      "from": "node_1783414144039",
+      "to": "node_1783414164631"
+    },
+    {
+      "from": "node_1783414164631",
+      "to": "node_1783414188467"
+    },
+    {
+      "from": "node_1783414188467",
+      "to": "node_1783414215042"
+    },
+    {
+      "from": "node_1783414144039",
+      "to": "node_1783414245121"
+    },
+    {
+      "from": "node_1783414245121",
+      "to": "node_1783414276044"
+    },
+    {
+      "from": "node_1783414276044",
+      "to": "node_1783414215042"
+    },
+    {
+      "from": "node_1783414245121",
+      "to": "node_1783414294115"
+    },
+    {
+      "from": "node_1783414215042",
+      "to": "node_1783414316649"
+    },
+    {
+      "from": "node_1783414294115",
+      "to": "node_1783414316649"
+    },
+    {
+      "from": "node_1783414316649",
+      "to": "node_1783414352648"
+    },
+    {
+      "from": "node_1783414245121",
+      "to": "node_1783414352648"
+    },
+    {
+      "from": "node_1783414144039",
+      "to": "node_1783414395150"
+    },
+    {
+      "from": "node_1783414352648",
+      "to": "node_1783414431445"
+    },
+    {
+      "from": "node_1783414395150",
+      "to": "node_1783414431445"
+    },
+    {
+      "from": "node_1783414431445",
+      "to": "node_1783414560879"
+    },
+    {
+      "from": "node_1783414395150",
+      "to": "node_1783414560879"
+    },
+    {
+      "from": "node_1783414560879",
+      "to": "node_1783414601416"
+    },
+    {
+      "from": "node_1783414395150",
+      "to": "node_1783414601416"
+    },
+    {
+      "from": "node_1783414601416",
+      "to": "node_1783414634697"
+    },
+    {
+      "from": "node_1783414634697",
+      "to": "node_1783414665881"
+    },
+    {
+      "from": "node_1783414665881",
+      "to": "node_1783414684697"
+    },
+    {
+      "from": "node_1783414601416",
+      "to": "node_1783414720052"
+    },
+    {
+      "from": "node_1783414395150",
+      "to": "node_1783414720052"
+    },
+    {
+      "from": "node_1783414720052",
+      "to": "node_1783414684697"
+    },
+    {
+      "from": "node_1783414395150",
+      "to": "node_1783414634697"
+    },
+    {
+      "from": "node_1783414720052",
+      "to": "node_1783414799142"
+    },
+    {
+      "from": "node_1783414799142",
+      "to": "node_1783414684697"
+    },
+    {
+      "from": "node_1783414720052",
+      "to": "node_1783414837451"
+    },
+    {
+      "from": "node_1783414799142",
+      "to": "node_1783414837451"
+    },
+    {
+      "from": "node_1783414837451",
+      "to": "node_1783414684697"
+    }
+  ]
+}

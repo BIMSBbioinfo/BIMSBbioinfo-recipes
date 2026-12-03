@@ -1,0 +1,551 @@
+{
+  "id": "smallrnaseq",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Defines the input files and analysis parameters for a small RNA-seq workflow. The node provides the sample sheet, FASTQ directory, miRNA reference, contaminant reference, genome/annotation files, contrast table, adapter sequence, length filters, and optional target/motif-analysis inputs. These values are saved to input.json and used by downstream workflow nodes.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "SAMPLE_SHEET": {
+          "value": "input/sample_sheet.csv",
+          "description": "Sample sheet with sample IDs, conditions, batches, FASTQ paths, and single-end/paired-end status."
+        },
+        "READS_DIR": {
+          "value": "input/reads",
+          "description": "Directory containing input FASTQ files."
+        },
+        "MIRBASE_MATURE_FASTA": {
+          "value": "input/reference/mature.fa",
+          "description": "Mature miRNA FASTA file, miRBase-like. Used to build the known-miRNA reference."
+        },
+        "MIRBASE_SPECIES_PREFIX": {
+          "value": "hsa",
+          "description": "Species prefix used to filter mature miRNAs, for example hsa for human."
+        },
+        "CONTAMINANT_FASTA": {
+          "value": "input/reference/contaminants.fa",
+          "description": "FASTA file with rRNA, tRNA, snRNA, snoRNA, adapter-dimer, or other contaminant sequences."
+        },
+        "GENOME_FASTA": {
+          "value": "input/reference/toy_genome.fa",
+          "description": "Genome FASTA used for optional residual-genome alignment or novel-miRNA steps."
+        },
+        "GENOME_ANNOTATION_GTF": {
+          "value": "input/reference/annotation.gtf",
+          "description": "Genome annotation GTF used to classify residual reads and annotate genomic hits."
+        },
+        "CONTRASTS": {
+          "value": "input/contrasts.tsv",
+          "description": "Contrast table defining differential expression comparisons."
+        },
+        "ADAPTER_SEQUENCE": {
+          "value": "TGGAATTCTCGGGTGCCAAGG",
+          "description": "3-prime small RNA adapter sequence to trim from reads."
+        },
+        "MIN_LENGTH": {
+          "value": "15",
+          "description": "Minimum retained read length after adapter trimming."
+        },
+        "MAX_LENGTH": {
+          "value": "30",
+          "description": "Maximum retained read length after adapter trimming."
+        },
+        "QUALITY_CUTOFF": {
+          "value": "20",
+          "description": "Base-quality cutoff for trimming."
+        },
+        "TARGET_TABLE": {
+          "value": "input/reference/mirna_targets.tsv",
+          "description": "Optional miRNA target table used for target enrichment."
+        },
+        "TARGET_FEATURE_SETS": {
+          "value": "input/reference/target_featuresets.gmt",
+          "description": "Optional target gene-set file for enrichment analysis."
+        },
+        "MATCHED_MRNA_RESULTS": {
+          "value": "input/matched_mrna_differential_expression.tsv",
+          "description": "Optional matched mRNA differential expression table for miRNA-mRNA integration."
+        },
+        "RUN_MOTIF_ANALYSIS": {
+          "value": "true",
+          "description": "Whether to run seed/motif summaries for miRNAs."
+        },
+        "RUN_NOVEL_MIRNA": {
+          "value": "false",
+          "description": "Whether to run optional novel miRNA discovery."
+        }
+      }
+    },
+    {
+      "id": "node_1782135302941",
+      "name": "Validate SmallRNA Inputs",
+      "description": "Validates the small RNA-seq workflow inputs before analysis. It checks that the sample sheet, FASTQ directory, miRNA reference FASTA, contaminant FASTA, genome FASTA, genome annotation GTF, and contrast table exist and are readable. It also validates adapter and length-filter parameters, confirms that sample names are unique, checks that FASTQ paths in the sample sheet exist, and writes a validation report plus a normalized input summary for downstream nodes.",
+      "kind": "script",
+      "path": "template_code/validate_smallrna_inputs.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782154544356",
+      "name": "Inspect FASTQ Files",
+      "description": "Inspects the input small RNA-seq FASTQ files before trimming. It reads the sample sheet or validated FASTQ manifest, checks FASTQ structure, counts reads, summarizes read-length distributions, base composition, quality-score ranges, and adapter presence. It writes per-sample QC tables that help confirm the files look like small RNA libraries before adapter trimming.",
+      "kind": "script",
+      "path": "template_code/inspect_fastq_files.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782154560397",
+      "name": "Build Contaminant Index",
+      "description": "Provides details about the execution environment, including available tools and why bowtie-build was not found.",
+      "kind": "script",
+      "path": "template_code/build_contaminant_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782154575915",
+      "name": "Prepare miRNA Reference",
+      "description": "Prepares the mature miRNA reference for known-miRNA quantification. It reads the miRBase-like mature FASTA file, filters records by species prefix such as hsa, converts RNA bases from U to T for Bowtie compatibility, validates sequence names and bases, writes a filtered mature-miRNA FASTA, and creates a SAF annotation file for featureCounts-based quantification.",
+      "kind": "script",
+      "path": "template_code/prepare_mirna_reference.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782154592833",
+      "name": "Prepare Sample Metadata And Design",
+      "description": "Prepares the sample metadata and contrast design for small RNA-seq analysis. It reads the sample sheet, standardizes sample identifiers, conditions, batches, FASTQ paths, and paired-end flags, validates that sample names are unique, writes a DESeq2-ready colData table, copies and validates the contrast table, and records a clean design summary for downstream quantification and differential miRNA expression nodes.",
+      "kind": "script",
+      "path": "template_code/prepare_sample_metadata_and_design.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782158269947",
+      "name": "Trim SmallRNA",
+      "description": "Runs cutadapt to trim adapters and length‑filter small RNA FASTQ files, writes trimmed FASTQ files and a summary TSV of read counts.",
+      "kind": "script",
+      "path": "template_code/trim_smallrna.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782158772486",
+      "name": "Build miRNA Bowtie Index",
+      "description": "Builds a Bowtie1 index from the prepared mature miRNA FASTA. It uses the filtered species-specific miRNA reference produced by the previous node, validates that the FASTA contains usable short RNA sequences, runs bowtie-build, writes build logs, and records the index prefix and generated index files for downstream miRNA alignment.",
+      "kind": "script",
+      "path": "template_code/build_mirna_bowtie_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782158598257",
+      "name": "Deplete Contaminant Reads",
+      "description": "Removes contaminant reads from trimmed small RNA-seq FASTQ files. It aligns trimmed reads against the Bowtie contaminant index built from rRNA, tRNA, snRNA, snoRNA, adapter-dimer, or other unwanted sequences, keeps the reads that do not align to contaminants, writes per-sample Bowtie logs, and creates a contaminant-depleted FASTQ manifest for downstream miRNA alignment.",
+      "kind": "script",
+      "path": "template_code/deplete_contaminant_reads.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782200298535",
+      "name": "QC Trimmed Reads",
+      "description": "Assesses adapter-trimmed small RNA FASTQ files before contaminant depletion and miRNA alignment. The node reads the trimmed FASTQ manifest, checks FASTQ integrity, summarizes retained read counts, read-length distributions, residual adapter sequence, N content, mean quality, base composition, and per-position quality, then writes QC tables plus an HTML report in qc_trimmed_reads.",
+      "kind": "script",
+      "path": "template_code/qc_trimmed_reads.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782159311025",
+      "name": "Align Reads To miRNA Reference",
+      "description": "Aligns contaminant-depleted small RNA reads to the prepared mature miRNA Bowtie index. It uses Bowtie1 with short-read settings suitable for miRNA-length reads, writes one SAM alignment file per sample, saves unmapped reads for optional residual-genome analysis, records alignment logs, and creates an alignment manifest for known-miRNA quantification.",
+      "kind": "script",
+      "path": "template_code/align_reads_to_mirna_reference.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782159500042",
+      "name": "Quantify Known miRNAs",
+      "description": "Quantifies known mature miRNAs from the miRNA-reference alignment files. It reads the SAM alignment manifest, uses the prepared mature-miRNA SAF/reference list to define the expected miRNA features, counts mapped reads per mature miRNA sequence, writes one per-sample count table, and records a count-file manifest for downstream count-matrix collation and differential expression analysis.",
+      "kind": "script",
+      "path": "template_code/quantify_known_mirnas.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782200347763",
+      "name": "SmallRNA Length And IsomiR QC",
+      "description": "Summarizes small RNA read lengths and simple isomiR patterns from the mature-miRNA alignment files. The node reads the miRNA SAM alignment manifest and prepared mature miRNA reference, computes aligned read-length distributions, classifies reads as canonical, 5-prime shifted, 3-prime truncated/extended, mismatch, or indel/clipped isomiRs, and writes per-sample QC tables plus an HTML report.",
+      "kind": "script",
+      "path": "template_code/smallrna_length_and_isomir_qc.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782159615298",
+      "name": "Collate miRNA Count Matrix",
+      "description": "Combines per-sample known-miRNA count files into a single miRNA-by-sample raw count matrix. It preserves the sample order from the prepared metadata, validates that every metadata sample has a count file, checks that count values are non-negative integers, copies the prepared sample metadata and contrast table, and writes downstream-compatible count-table inputs.",
+      "kind": "script",
+      "path": "template_code/collate_mirna_count_matrix.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782160083370",
+      "name": "Validate miRNA Count Data",
+      "description": "Validates the collated miRNA count-table inputs before downstream analysis. It checks that the raw miRNA count matrix, sample metadata, and contrast table exist and are readable; verifies that counts are numeric non-negative integers; confirms that sample names match between the count matrix and metadata; checks that contrast variables and group labels are present; and writes validation reports for downstream standardization and differential expression.",
+      "kind": "script",
+      "path": "template_code/validate_mirna_count_data.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782160219621",
+      "name": "Standardize miRNA Count Matrix",
+      "description": "Creates a DESeq2-ready raw miRNA count matrix from the validated collated count table. It preserves the sample order from the prepared metadata, checks that miRNA feature IDs are unique, verifies that counts are numeric non-negative integers, removes all-zero miRNA rows, writes standardized count-matrix outputs, and copies the metadata and contrast files for downstream normalization and differential expression.",
+      "kind": "script",
+      "path": "template_code/standardize_mirna_count_matrix.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782201505183",
+      "name": "Normalize miRNA",
+      "description": "Normalizes the standardized raw miRNA count matrix using DESeq2 size-factor normalization. The node reads the standardized miRNA count matrix and sample metadata, estimates size factors with the poscounts method, which is better suited to sparse small RNA count data, and writes normalized miRNA counts, per-sample size factors, and a normalization summary for downstream QC and differential expression analysis.",
+      "kind": "script",
+      "path": "template_code/normalize_mirna.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782199740778",
+      "name": "Differential miRNA Expression Report",
+      "description": "Runs DESeq2 on raw miRNA counts, outputs a results table, MA and volcano plots, and a summary of significant miRNAs.",
+      "kind": "script",
+      "path": "template_code/differential_mirna_expression_report.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782200557349",
+      "name": "Target Enrichment",
+      "description": "Performs target-level interpretation of differentially expressed miRNAs. The node reads DESeq2 miRNA result tables, a miRNA-to-target table, and optionally GMT target gene sets plus matched mRNA differential-expression results. It identifies targets of upregulated and downregulated miRNAs, tests target gene-set enrichment, summarizes recurrent target genes, optionally reports inverse miRNA-mRNA pairs, and writes tables plus an HTML report.",
+      "kind": "script",
+      "path": "template_code/target_enrichment.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782200589424",
+      "name": "Motif Seed Analysis",
+      "description": "Analyzes mature miRNA seed motifs among differentially expressed miRNAs. The node reads the prepared mature miRNA reference and DESeq2 result tables, extracts canonical seed sequences from positions 2-7 and 2-8, classifies miRNAs as upregulated, downregulated, or not significant, tests seed enrichment in regulated groups, summarizes first-base and positional nucleotide composition, and writes tables plus an HTML report",
+      "kind": "script",
+      "path": "template_code/motif_seed_analysis.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782200505944",
+      "name": "Final SmallRNA Report Index",
+      "description": "Collects the main outputs from the small RNA-seq workflow and writes a final HTML index plus a JSON manifest. The index links to input validation, FASTQ QC, trimming QC, contaminant depletion, miRNA reference preparation, miRNA alignment, isomiR QC, known-miRNA quantification, count matrices, normalized counts, differential miRNA expression reports, motif/seed analysis, and target enrichment outputs.",
+      "kind": "script",
+      "path": "template_code/final_smallrna_report_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1782135302941"
+    },
+    {
+      "from": "node_1782135302941",
+      "to": "node_1782154544356"
+    },
+    {
+      "from": "node_1782135302941",
+      "to": "node_1782154560397"
+    },
+    {
+      "from": "node_1782135302941",
+      "to": "node_1782154575915"
+    },
+    {
+      "from": "node_1782135302941",
+      "to": "node_1782154592833"
+    },
+    {
+      "from": "node_1782154544356",
+      "to": "node_1782158269947"
+    },
+    {
+      "from": "node_1782158269947",
+      "to": "node_1782158598257"
+    },
+    {
+      "from": "node_1782154560397",
+      "to": "node_1782158598257"
+    },
+    {
+      "from": "node_1782154575915",
+      "to": "node_1782158772486"
+    },
+    {
+      "from": "node_1782158598257",
+      "to": "node_1782159311025"
+    },
+    {
+      "from": "node_1782158772486",
+      "to": "node_1782159311025"
+    },
+    {
+      "from": "node_1782159311025",
+      "to": "node_1782159500042"
+    },
+    {
+      "from": "node_1782159500042",
+      "to": "node_1782159615298"
+    },
+    {
+      "from": "node_1782160083370",
+      "to": "node_1782160219621"
+    },
+    {
+      "from": "node_1782159615298",
+      "to": "node_1782160083370"
+    },
+    {
+      "from": "node_1782154592833",
+      "to": "node_1782160219621"
+    },
+    {
+      "from": "node_1782154592833",
+      "to": "node_1782159615298"
+    },
+    {
+      "from": "node_1782160219621",
+      "to": "node_1782199740778"
+    },
+    {
+      "from": "node_1782154592833",
+      "to": "node_1782199740778"
+    },
+    {
+      "from": "node_1782158269947",
+      "to": "node_1782200298535"
+    },
+    {
+      "from": "node_1782159311025",
+      "to": "node_1782200347763"
+    },
+    {
+      "from": "node_1782200298535",
+      "to": "node_1782200505944"
+    },
+    {
+      "from": "node_1782200347763",
+      "to": "node_1782200505944"
+    },
+    {
+      "from": "node_1782199740778",
+      "to": "node_1782200505944"
+    },
+    {
+      "from": "node_1782199740778",
+      "to": "node_1782200557349"
+    },
+    {
+      "from": "node_1782199740778",
+      "to": "node_1782200589424"
+    },
+    {
+      "from": "node_1782200589424",
+      "to": "node_1782200505944"
+    },
+    {
+      "from": "node_1782200557349",
+      "to": "node_1782200505944"
+    },
+    {
+      "from": "node_1782160219621",
+      "to": "node_1782201505183"
+    },
+    {
+      "from": "node_1782201505183",
+      "to": "node_1782199740778"
+    }
+  ]
+}

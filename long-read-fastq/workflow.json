@@ -1,0 +1,514 @@
+{
+  "id": "long-read-fastq-linux",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects long-read RNA-seq FASTQ files, sample metadata, genome and transcript annotation resources, contrast definitions, and optional gene sets. These inputs support validation, read QC, alignment, isoform assignment, isoform quantification, and downstream differential transcript analysis.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "SAMPLE_SHEET": {
+          "value": "input/sample_sheet.csv",
+          "description": "Sample table with sample IDs, condition, replicate, sequencing platform, read type, and FASTQ path."
+        },
+        "READS_DIR": {
+          "value": "input/reads",
+          "description": "Directory containing gzipped long-read FASTQ files."
+        },
+        "SAMPLE_METADATA": {
+          "value": "input/sample_metadata.tsv",
+          "description": "Analysis metadata table used for downstream modeling and plots."
+        },
+        "GENOME_FASTA": {
+          "value": "input/reference/genome.fa",
+          "description": "Reference genome FASTA for long-read alignment."
+        },
+        "ANNOTATION_GTF": {
+          "value": "input/reference/annotation.gtf",
+          "description": "Gene, transcript, and exon annotation in GTF format."
+        },
+        "TRANSCRIPT_FASTA": {
+          "value": "input/reference/transcripts.fa",
+          "description": "Reference transcript sequences for transcriptome-aware checks or quantification."
+        },
+        "ISOFORM_ANNOTATION": {
+          "value": "input/reference/isoform_annotation.tsv",
+          "description": "Isoform-to-gene annotation table with isoform IDs, gene IDs, names, coordinates, length, and biotype."
+        },
+        "CONTRASTS": {
+          "value": "input/contrasts.tsv",
+          "description": "Differential analysis contrast table."
+        },
+        "GENE_SETS": {
+          "value": "input/reference/gene_sets.gmt",
+          "description": "Gene sets for downstream enrichment analysis."
+        },
+        "ALIGNER": {
+          "value": "minimap2",
+          "description": "Long-read aligner to use for genome/transcriptome alignment."
+        },
+        "PLATFORM": {
+          "value": "nanopore",
+          "description": "Sequencing platform label."
+        },
+        "READ_TYPE": {
+          "value": "direct_rna",
+          "description": "Long-read RNA-seq library/read type."
+        }
+      }
+    },
+    {
+      "id": "node_1783518693458",
+      "name": "Validate Long-read FASTQ Inputs",
+      "description": "Validates the long-read RNA-seq FASTQ workflow inputs before analysis. It checks the sample sheet, FASTQ files, sample metadata, genome FASTA, transcript FASTA, GTF annotation, isoform annotation, contrast definitions, gene sets, and alignment settings. The node writes validation reports and normalized input summaries for downstream QC, alignment, isoform assignment, and expression analysis.",
+      "kind": "script",
+      "path": "template_code/validate_long_read_fastq_inputs.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522353646",
+      "name": "Inspect Long-read FASTQ Files",
+      "description": "Inspects validated long-read RNA-seq FASTQ files and summarizes read-level quality characteristics. It reports read counts, read length distributions, N50, longest reads, approximate quality statistics, per-sample yield, and basic long-read suitability checks without removing samples or reads.",
+      "kind": "script",
+      "path": "template_code/inspect_long_read_fastq_files.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522418333",
+      "name": "Prepare Sample Metadata",
+      "description": "Prepares clean sample metadata for long-read RNA-seq analysis. It reads the validated sample table, standardizes sample IDs, condition labels, replicate labels, platform, read type, and FASTQ paths, checks that samples are unique and compatible with the contrast table, and writes analysis-ready metadata for alignment, quantification, and differential isoform analysis.",
+      "kind": "script",
+      "path": "template_code/prepare_sample_metadata.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522441140",
+      "name": "Check Genome and Transcript Annotation",
+      "description": "Checks that the genome FASTA, transcript FASTA, GTF annotation, and isoform annotation table are internally consistent. It verifies sequence names, transcript IDs, gene IDs, exon coordinates, transcript lengths, and isoform-to-gene mappings, then writes annotation summaries and consistency reports for downstream index building, read alignment, and isoform quantification.",
+      "kind": "script",
+      "path": "template_code/check_genome_and_transcript_annotation.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522511494",
+      "name": "Filter Long Reads",
+      "description": "Filters long-read RNA-seq FASTQ files using lightweight read-level criteria before alignment. The node reads the prepared sample metadata, applies minimum read length and minimum mean quality filters, writes filtered FASTQ files, and records per-sample retention metrics for downstream long-read alignment.",
+      "kind": "script",
+      "path": "template_code/filter_long_reads.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522479883",
+      "name": "Build Long-read Alignment Index",
+      "description": "Builds a minimap2 genome index for long-read RNA-seq alignment. The node reads the validated genome FASTA and alignment settings, creates a reusable .mmi index, records the minimap2 preset that downstream alignment should use, and writes logs plus a manifest for the align-long-reads node.",
+      "kind": "script",
+      "path": "template_code/build_long_read_alignment_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522543790",
+      "name": "Align Long Reads",
+      "description": "Aligns filtered long-read RNA-seq reads to the indexed genome using minimap2. The node reads the filtered FASTQ manifest and minimap2 index manifest, applies the recorded long-read splice-alignment preset, writes sorted and indexed BAM files, stores per-sample alignment logs, and records a BAM manifest for downstream QC and isoform assignment.",
+      "kind": "script",
+      "path": "template_code/align_long_reads.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522594701",
+      "name": "Assign Reads to Isoforms",
+      "description": "Assigns aligned long-read RNA-seq reads to annotated transcript isoforms. The node reads sorted BAM files from the alignment step and transcript models from the GTF annotation, compares each primary alignment to annotated exon structures, assigns each read to the best matching isoform, and writes per-read assignments plus per-sample isoform count summaries for downstream isoform count matrix construction.",
+      "kind": "script",
+      "path": "template_code/assign_reads_to_isoforms.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522817682",
+      "name": "Assess Alignment QC",
+      "description": "Assesses long-read alignment quality from the sorted BAM files. The node reads the BAM manifest, runs samtools QC summaries, reports mapped reads, mapping percentage, primary mapped reads, per-contig alignment distribution, and warning-level QC flags, then writes tables, plots, and an HTML report for downstream review.",
+      "kind": "script",
+      "path": "template_code/assess_alignment_qc.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522658726",
+      "name": "Build Isoform Count Matrix",
+      "description": "Builds the raw isoform-by-sample count matrix from long-read isoform assignments. The node combines per-sample isoform assignment summaries, preserves sample order from prepared metadata, writes a raw integer isoform count matrix plus auxiliary unique/ambiguous count matrices, and copies metadata/contrast files so the downstream count-analysis branch can start from this folder.",
+      "kind": "script",
+      "path": "template_code/build_isoform_count_matrix.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522902227",
+      "name": "Validate Isoform  Count Data",
+      "description": "Validates and canonicalizes isoform count data for downstream long-read RNA-seq count analysis. The node accepts either FASTQ-derived isoform counts or user-provided isoform count tables, verifies sample matching, count integrity, contrast definitions, and transcript/gene annotation consistency, then writes standardized count, metadata, contrast, and isoform annotation files.",
+      "kind": "script",
+      "path": "template_code/validate_isoform__count_data.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522940392",
+      "name": "Isoform Count QC",
+      "description": "Assesses quality of the standardized long-read isoform count matrix. The node summarizes library sizes, detected isoforms, count distributions, sample-to-sample correlations, condition-level count behavior, and low-count isoform patterns. It writes QC tables, warning reports, SVG plots, and an HTML report without removing samples or filtering the matrix.",
+      "kind": "script",
+      "path": "template_code/isoform_count_qc.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783525672248",
+      "name": "Standardize Isoform Count Matrix",
+      "description": "Standardizes validated long-read isoform count data into a clean analysis-ready count matrix. The node reads the canonical outputs from validate_isoform_count_data, reorders count columns to match coldata.tsv, enforces non-negative integer counts, removes all-zero isoforms, preserves transcript/gene metadata, and writes standardized matrices for normalization, QC, differential isoform expression, and transcript-usage analysis.",
+      "kind": "script",
+      "path": "template_code/standardize_isoform_count_matrix.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522969300",
+      "name": "Summarize Expressed Isoforms",
+      "description": "Summarizes expressed isoforms from the standardized and normalized long-read isoform count data. The node identifies expressed isoforms using configurable count and sample-detection thresholds, summarizes expression by isoform and gene, reports dominant isoforms per gene, writes high-confidence expressed isoform tables, and creates an HTML report for downstream interpretation and enrichment analysis.",
+      "kind": "script",
+      "path": "template_code/summarize_expressed_isoforms.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783522993094",
+      "name": "Normalize Isoform Counts",
+      "description": "Normalizes standardized long-read isoform counts for downstream QC and differential analysis. The node estimates DESeq2 size factors from the standardized raw isoform count matrix, writes normalized isoform counts, per-sample size factors, transformed expression values, and normalization summaries while preserving isoform metadata and sample order.",
+      "kind": "script",
+      "path": "template_code/normalize_isoform_counts.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783523012242",
+      "name": "Differential Isoform Expression",
+      "description": "Runs differential isoform expression analysis for each contrast using DESeq2. The node reads standardized raw isoform counts, prepared sample metadata, contrast definitions, and isoform metadata; tests numerator versus denominator groups for each contrast; and writes DESeq2 result tables, significant isoform tables, normalized contrast counts, MA plots, volcano plots, p-value histograms, and an HTML report index.",
+      "kind": "script",
+      "path": "template_code/differential_isoform_expression.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783523046045",
+      "name": "Differential Transcript Usage",
+      "description": "Tests whether the relative usage of isoforms within the same gene changes between the groups defined in the contrast table. For each gene with at least two expressed isoforms, it compares isoform-count composition between numerator and denominator groups, writes gene-level DTU results, isoform-level usage changes, significant DTU tables, plots, and an HTML report index.",
+      "kind": "script",
+      "path": "template_code/differential_transcript_usage.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783523087954",
+      "name": "Functional / Gene Set Enrichment",
+      "description": "Runs over-representation analysis against a GMT gene-set file. It tests gene lists produced by the long-read workflow, including expressed genes, high-confidence expressed genes, genes with differential isoform expression, genes with differential transcript usage, and combined differential isoform/usage gene lists. It writes enrichment tables, significant pathway tables, SVG plots, and an HTML index.",
+      "kind": "script",
+      "path": "template_code/functional___gene_set_enrichment.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1783523142293",
+      "name": "Final Long-read RNA-seq FASTQ Report Index",
+      "description": "Collects the FASTQ-specific long-read RNA-seq outputs and the shared isoform-count analysis outputs into a final HTML report index and JSON manifest. It tracks FASTQ validation, read inspection, filtering, genome/transcript annotation checks, minimap2 alignment, alignment QC, isoform assignment, isoform count matrix construction, normalized counts, isoform QC, expressed isoforms, differential isoform expression, differential transcript usage, and functional gene-set enrichment.",
+      "kind": "script",
+      "path": "template_code/final_long_read_rna_seq_fastq_report_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1783518693458"
+    },
+    {
+      "from": "node_1783518693458",
+      "to": "node_1783522353646"
+    },
+    {
+      "from": "node_1783518693458",
+      "to": "node_1783522418333"
+    },
+    {
+      "from": "node_1783518693458",
+      "to": "node_1783522441140"
+    },
+    {
+      "from": "node_1783522441140",
+      "to": "node_1783522479883"
+    },
+    {
+      "from": "node_1783522353646",
+      "to": "node_1783522511494"
+    },
+    {
+      "from": "node_1783522511494",
+      "to": "node_1783522543790"
+    },
+    {
+      "from": "node_1783522418333",
+      "to": "node_1783522511494"
+    },
+    {
+      "from": "node_1783522479883",
+      "to": "node_1783522543790"
+    },
+    {
+      "from": "node_1783522543790",
+      "to": "node_1783522594701"
+    },
+    {
+      "from": "node_1783522441140",
+      "to": "node_1783522594701"
+    },
+    {
+      "from": "node_1783522594701",
+      "to": "node_1783522658726"
+    },
+    {
+      "from": "node_1783522418333",
+      "to": "node_1783522658726"
+    },
+    {
+      "from": "node_1783522543790",
+      "to": "node_1783522817682"
+    },
+    {
+      "from": "node_1783522902227",
+      "to": "node_1783522940392"
+    },
+    {
+      "from": "node_1783522940392",
+      "to": "node_1783522969300"
+    },
+    {
+      "from": "node_1783522993094",
+      "to": "node_1783523012242"
+    },
+    {
+      "from": "node_1783522993094",
+      "to": "node_1783523046045"
+    },
+    {
+      "from": "node_1783523012242",
+      "to": "node_1783523087954"
+    },
+    {
+      "from": "node_1783523046045",
+      "to": "node_1783523087954"
+    },
+    {
+      "from": "node_1783522969300",
+      "to": "node_1783523087954"
+    },
+    {
+      "from": "node_1783522817682",
+      "to": "node_1783523142293"
+    },
+    {
+      "from": "node_1783523012242",
+      "to": "node_1783523142293"
+    },
+    {
+      "from": "node_1783523087954",
+      "to": "node_1783523142293"
+    },
+    {
+      "from": "node_1783523046045",
+      "to": "node_1783523142293"
+    },
+    {
+      "from": "node_1783522969300",
+      "to": "node_1783523142293"
+    },
+    {
+      "from": "node_1783522940392",
+      "to": "node_1783523142293"
+    },
+    {
+      "from": "node_1783522902227",
+      "to": "node_1783525672248"
+    },
+    {
+      "from": "node_1783525672248",
+      "to": "node_1783522993094"
+    },
+    {
+      "from": "node_1783522658726",
+      "to": "node_1783522902227"
+    }
+  ]
+}

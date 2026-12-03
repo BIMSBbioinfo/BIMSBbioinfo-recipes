@@ -1,0 +1,318 @@
+{
+  "id": "rnaseq-from-fastq",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the sample sheet, the contrast table, the aligner choice, and the reference genome, given either as a UCSC assembly name or as a FASTA and GTF file. FASTQ files are referenced by the sample sheet.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "test_setup": "#!/usr/bin/env Rscript\n# Generates a small synthetic bulk RNA-seq dataset for testing the recipe:\n# genome FASTA, gene annotation GTF, gzipped FASTQ files, sample sheet, contrast\n# table, a table of the true differential expression, and test_input.json\n# with values for the Data Input variables.\n#\n# Without arguments it writes a paired-end, unstranded dataset. Variants:\n#   Rscript generate_test_data.R --layout single --strandedness reverse --aligner star\n#   --layout        paired (default) or single\n#   --strandedness  unstranded (default), forward (read 1 is sense) or reverse (read 1 is antisense)\n#   --aligner       hisat2 (default) or star\n\nsuppressWarnings(suppressPackageStartupMessages(library(jsonlite)))\n\n# Test data settings\nSEED          <- 42\nN_GENES       <- 300\nN_CHROMOSOMES <- 2\nREAD_LENGTH   <- 75\nOUT_PREFIX    <- \"test_\"\n\nargs <- commandArgs(trailingOnly = TRUE)\nget_arg <- function(name, default, allowed) {\n  hit <- which(args == paste0(\"--\", name))\n  value <- if (length(hit) == 1 && length(args) > hit) args[hit + 1] else default\n  if (!(value %in% allowed)) stop(\"--\", name, \" must be one of: \", paste(allowed, collapse = \", \"))\n  value\n}\nLAYOUT       <- get_arg(\"layout\", \"paired\", c(\"paired\", \"single\"))\nSTRANDEDNESS <- get_arg(\"strandedness\", \"unstranded\", c(\"unstranded\", \"forward\", \"reverse\"))\nALIGNER      <- get_arg(\"aligner\", \"hisat2\", c(\"hisat2\", \"star\"))\nPAIRED_END   <- LAYOUT == \"paired\"\nSAMPLES <- data.frame(\n  name        = c(\"ctrl1\", \"ctrl2\", \"ctrl3\", \"trt1\", \"trt2\", \"trt3\"),\n  sample_type = c(\"control\", \"control\", \"control\", \"treated\", \"treated\", \"treated\"),\n  batch       = c(\"b1\", \"b2\", \"b1\", \"b2\", \"b1\", \"b2\"),\n  stringsAsFactors = FALSE\n)\nLOG_MEAN_EXPRESSION <- 4\nSD_LOG_EXPRESSION   <- 1\nN_UP                <- 30\nN_DOWN              <- 30\nFOLD_CHANGE         <- 4\nBATCH_EFFECT_SD     <- 0.3\nNB_SIZE             <- 20\nFRAGMENT_MEAN       <- 220\nFRAGMENT_SD         <- 40\nFRAGMENT_MIN        <- 30\nBAD_TAIL_FRACTION   <- 0.05\nADAPTER_R1 <- \"AGATCGGAAGAGCACACGTCTGAACTCCAGTCA\"\nADAPTER_R2 <- \"AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT\"\n\nf_genome    <- paste0(OUT_PREFIX, \"genome.fa\")\nf_gtf       <- paste0(OUT_PREFIX, \"annotation.gtf\")\nf_samples   <- paste0(OUT_PREFIX, \"sample_sheet.csv\")\nf_contrasts <- paste0(OUT_PREFIX, \"contrasts.tsv\")\nf_truth     <- paste0(OUT_PREFIX, \"true_de_genes.tsv\")\nf_input     <- \"test_input.json\"\n\nset.seed(SEED)\n\nrand_dna <- function(n) paste(sample(c(\"A\", \"C\", \"G\", \"T\"), n, replace = TRUE), collapse = \"\")\nrevcomp <- function(x) {\n  y <- chartr(\"ACGTacgt\", \"TGCAtgca\", x)\n  vapply(strsplit(y, NULL), function(s) paste(rev(s), collapse = \"\"), character(1))\n}\n\n# ---- Genes laid out along the chromosomes -----------------------------------\nchr_names <- paste0(\"chr\", seq_len(N_CHROMOSOMES))\nper_chr   <- ceiling(N_GENES / N_CHROMOSOMES)\nchr_len   <- setNames(integer(N_CHROMOSOMES), chr_names)\ngenes     <- vector(\"list\", N_GENES)\ngid <- 0L\nfor (ci in seq_len(N_CHROMOSOMES)) {\n  pos <- 2000L\n  for (j in seq_len(per_chr)) {\n    gid <- gid + 1L\n    if (gid > N_GENES) break\n    n_ex   <- sample(2:4, 1)\n    ex_len <- sample(150:400, n_ex, replace = TRUE)\n    in_len <- sample(150:500, n_ex - 1, replace = TRUE)\n    starts <- pos + c(0L, cumsum(ex_len[-n_ex] + in_len))\n    ends   <- starts + ex_len - 1L\n    genes[[gid]] <- list(id = sprintf(\"GENE%04d\", gid), chr = chr_names[ci],\n                         strand = sample(c(\"+\", \"-\"), 1), starts = starts, ends = ends)\n    pos <- max(ends) + sample(1000:3000, 1)\n  }\n  chr_len[ci] <- pos + 2000L\n}\ngenes <- genes[seq_len(N_GENES)]\n\nchr_seq <- vapply(chr_len, rand_dna, character(1))\nnames(chr_seq) <- chr_names\n\ntx_seqs <- vapply(genes, function(g) {\n  exons <- substring(chr_seq[[g$chr]], g$starts, g$ends)\n  tx    <- paste(exons, collapse = \"\")\n  if (g$strand == \"-\") revcomp(tx) else tx\n}, character(1))\nnames(tx_seqs) <- vapply(genes, function(g) g$id, character(1))\ntx_len <- nchar(tx_seqs)\n\n# ---- Genome FASTA and GTF ---------------------------------------------------\nfasta_lines <- character(0)\nfor (nm in chr_names) {\n  s  <- chr_seq[[nm]]\n  st <- seq(1L, nchar(s), by = 60L)\n  fasta_lines <- c(fasta_lines, paste0(\">\", nm), substring(s, st, pmin(st + 59L, nchar(s))))\n}\nwriteLines(fasta_lines, f_genome)\n\ngtf_lines <- character(0)\nfor (g in genes) {\n  attr_g <- sprintf('gene_id \"%s\"; gene_name \"%s\";', g$id, g$id)\n  attr_t <- sprintf('gene_id \"%s\"; transcript_id \"%s.1\"; gene_name \"%s\";', g$id, g$id, g$id)\n  gtf_lines <- c(\n    gtf_lines,\n    paste(g$chr, \"test\", \"gene\", min(g$starts), max(g$ends), \".\", g$strand, \".\", attr_g, sep = \"\\t\"),\n    paste(g$chr, \"test\", \"transcript\", min(g$starts), max(g$ends), \".\", g$strand, \".\", attr_t, sep = \"\\t\"),\n    paste(g$chr, \"test\", \"exon\", g$starts, g$ends, \".\", g$strand, \".\",\n          sprintf('%s exon_number \"%d\";', attr_t, seq_along(g$starts)), sep = \"\\t\")\n  )\n}\nwriteLines(gtf_lines, f_gtf)\n\n# ---- Expression levels, differential expression and batch effect -----------\nbase_mean  <- exp(rnorm(N_GENES, mean = LOG_MEAN_EXPRESSION, sd = SD_LOG_EXPRESSION))\ncandidates <- order(base_mean, decreasing = TRUE)[seq_len(N_GENES %/% 2)]\nde_genes   <- sample(candidates, N_UP + N_DOWN)\ntrue_lfc   <- numeric(N_GENES)\ntrue_lfc[de_genes[seq_len(N_UP)]]                 <-  log2(FOLD_CHANGE)\ntrue_lfc[de_genes[N_UP + seq_len(N_DOWN)]]        <- -log2(FOLD_CHANGE)\nbatch_effect <- rnorm(N_GENES, mean = 0, sd = BATCH_EFFECT_SD)\nsize_factor  <- runif(nrow(SAMPLES), 0.8, 1.2)\n\ntruth <- data.frame(gene_id = names(tx_seqs), base_mean = round(base_mean, 2),\n                    true_log2FC_treated_vs_control = true_lfc, stringsAsFactors = FALSE)\nwrite.table(truth, f_truth, sep = \"\\t\", quote = FALSE, row.names = FALSE)\n\n# ---- Reads ------------------------------------------------------------------\nFILLER <- rand_dna(READ_LENGTH)\n\nadd_quality <- function(reads) {\n  n   <- length(reads)\n  mat <- matrix(unlist(strsplit(reads, NULL)), nrow = n, byrow = TRUE)\n  pos <- seq_len(READ_LENGTH)\n  q   <- matrix(round(rnorm(n * READ_LENGTH, mean = rep(38 - 0.15 * pos, each = n), sd = 3)), nrow = n)\n  q   <- pmin(pmax(q, 2), 40)\n  bad <- runif(n) < BAD_TAIL_FRACTION\n  tail_pos <- (READ_LENGTH - 19L):READ_LENGTH\n  q[bad, tail_pos] <- 8\n  err <- matrix(runif(n * READ_LENGTH) < 10^(-q / 10), nrow = n)\n  mat[err] <- sample(c(\"A\", \"C\", \"G\", \"T\"), sum(err), replace = TRUE)\n  list(seq  = apply(mat, 1, paste, collapse = \"\"),\n       qual = apply(q, 1, function(r) rawToChar(as.raw(as.integer(r) + 33L))))\n}\n\nwrite_fastq <- function(path, ids, seqs, quals) {\n  con <- gzfile(path, \"w\")\n  on.exit(close(con))\n  writeLines(as.vector(rbind(ids, seqs, rep(\"+\", length(ids)), quals)), con)\n}\n\nreads_per_sample <- integer(nrow(SAMPLES))\nreads1 <- character(nrow(SAMPLES))\nreads2 <- character(nrow(SAMPLES))\nfor (k in seq_len(nrow(SAMPLES))) {\n  mu <- base_mean * size_factor[k] *\n    (if (SAMPLES$sample_type[k] == \"treated\") 2^true_lfc else 1) *\n    exp(batch_effect * (SAMPLES$batch[k] == \"b2\"))\n  counts   <- rnbinom(N_GENES, mu = mu, size = NB_SIZE)\n  gene_idx <- sample(rep(seq_len(N_GENES), counts))\n  n        <- length(gene_idx)\n  reads_per_sample[k] <- n\n\n  flen <- round(rnorm(n, FRAGMENT_MEAN, FRAGMENT_SD))\n  flen <- pmin(pmax(flen, FRAGMENT_MIN), tx_len[gene_idx])\n  a    <- floor(runif(n) * (tx_len[gene_idx] - flen + 1)) + 1\n  frag <- substring(tx_seqs[gene_idx], a, a + flen - 1)\n\n  r1   <- substr(paste0(frag, ADAPTER_R1, FILLER), 1, READ_LENGTH)\n  r2   <- substr(paste0(revcomp(frag), ADAPTER_R2, FILLER), 1, READ_LENGTH)\n  swap <- if (STRANDEDNESS == \"unstranded\") runif(n) < 0.5 else rep(STRANDEDNESS == \"reverse\", n)\n  m1   <- ifelse(swap, r2, r1)\n  m2   <- ifelse(swap, r1, r2)\n\n  name <- SAMPLES$name[k]\n  reads1[k] <- paste0(OUT_PREFIX, name, \"_R1.fastq.gz\")\n  q1 <- add_quality(m1)\n  write_fastq(reads1[k], sprintf(\"@%s.%d 1:N:0:0\", name, seq_len(n)), q1$seq, q1$qual)\n  if (PAIRED_END) {\n    reads2[k] <- paste0(OUT_PREFIX, name, \"_R2.fastq.gz\")\n    q2 <- add_quality(m2)\n    write_fastq(reads2[k], sprintf(\"@%s.%d 2:N:0:0\", name, seq_len(n)), q2$seq, q2$qual)\n  }\n}\n\n# ---- Sample sheet, contrasts and Data Input values --------------------------\nsample_sheet <- data.frame(name = SAMPLES$name, reads = reads1, reads2 = reads2,\n                           sample_type = SAMPLES$sample_type, batch = SAMPLES$batch,\n                           stringsAsFactors = FALSE)\nwrite.table(sample_sheet, f_samples, sep = \",\", quote = FALSE, row.names = FALSE)\n\ncontrasts <- data.frame(\n  contrast_name = c(\"treated_vs_control_batch\", \"treated_vs_control\"),\n  case          = c(\"treated\", \"treated\"),\n  control       = c(\"control\", \"control\"),\n  covariates    = c(\"batch\", \"\"),\n  stringsAsFactors = FALSE\n)\nwrite.table(contrasts, f_contrasts, sep = \"\\t\", quote = FALSE, row.names = FALSE)\n\njsonlite::write_json(\n  list(SAMPLE_SHEET = f_samples, CONTRASTS = f_contrasts, ALIGNER = ALIGNER,\n       GENOME_ASSEMBLY = \"\", GENOME_FASTA = f_genome, GTF = f_gtf),\n  f_input, pretty = TRUE, auto_unbox = TRUE\n)\n\ncat(\"Test data written to the working directory.\\n\")\ncat(\"Genome: \", sum(chr_len), \" bp on \", N_CHROMOSOMES, \" chromosomes; \", N_GENES, \" genes.\\n\", sep = \"\")\ncat(\"Samples: \", nrow(SAMPLES), \" (\", if (PAIRED_END) \"paired-end\" else \"single-end\", \", \", STRANDEDNESS, \"), \",\n    min(reads_per_sample), \" to \", max(reads_per_sample), \" reads each.\\n\", sep = \"\")\ncat(\"True DE genes (treated vs control): \", N_UP, \" up, \", N_DOWN, \" down; see \", f_truth, \".\\n\", sep = \"\")\ncat(\"Data Input values written to \", f_input, \".\\n\", sep = \"\")",
+      "test_setup_language": "r",
+      "node_type": "data_input",
+      "bindings": {
+        "SAMPLE_SHEET": {
+          "value": "",
+          "description": "CSV file with one row per sample, located in the recipe root. Required columns: name (unique sample name; letters, digits, underscore, dot and hyphen only), reads (FASTQ file of the sample, optionally gzip-compressed) and sample_type (group label used for differential expression, for example control or treated). Optional columns: reads2 (second FASTQ file of a paired-end sample; leave empty for single-end samples) and any further columns, such as batch or sex, which can be used as covariates in the contrast table. FASTQ paths are resolved relative to the recipe root, so the FASTQ files can be placed there or in a subfolder named in the sheet."
+        },
+        "CONTRASTS": {
+          "value": "",
+          "description": "Tab-delimited table of differential expression comparisons, located in the recipe root, with one comparison per row. Required columns: contrast_name (letters, digits, underscore, dot and hyphen only), case and control, where case and control are values of the sample_type column in the sample sheet. Optional column: covariates, a comma-separated list of sample sheet columns to adjust for. Covariates are treated as categorical."
+        },
+        "ALIGNER": {
+          "value": "hisat2",
+          "description": "Read aligner: hisat2 or star. Both give the same downstream results. STAR typically needs much more memory than HISAT2 for large genomes."
+        },
+        "GENOME_ASSEMBLY": {
+          "value": "",
+          "description": "UCSC assembly name of the reference genome, for example hg38, mm10 or dm6. The genome sequence and gene annotation are downloaded automatically, which requires internet access. Required unless GENOME_FASTA and GTF are both provided, in which case this variable is ignored."
+        },
+        "GENOME_FASTA": {
+          "value": "",
+          "description": "Optional. Reference genome in uncompressed FASTA format, located in the recipe root. Use it for genomes that are not available from UCSC or to work with a specific genome version. Must be provided together with GTF. Sequence names must match those in the GTF."
+        },
+        "GTF": {
+          "value": "",
+          "description": "Optional. Gene annotation in uncompressed GTF format for the same assembly as GENOME_FASTA, located in the recipe root. Must be provided together with GENOME_FASTA. It must contain exon features with gene_id attributes."
+        }
+      }
+    },
+    {
+      "id": "data_output",
+      "name": "Data Output",
+      "description": "This will be automatically populated as the workflow runs.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_output"
+    },
+    {
+      "id": "node_1792503285143",
+      "name": "Validate Inputs",
+      "description": "Validates the sample sheet, FASTQ files, contrast table, aligner choice and reference-genome request. It checks the contrasts against the sample sheet and writes a validation report plus cleaned tables for the downstream nodes.",
+      "kind": "script",
+      "path": "template_code/validate_inputs.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1792503594468",
+      "name": "Trim Reads",
+      "description": "Trims adapters and low-quality bases from the FASTQ files of every sample with Trim Galore, handling single-end and paired-end samples, and records read counts before and after trimming.",
+      "kind": "script",
+      "path": "template_code/trim_reads.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1792503605602",
+      "name": "Prepare Reference",
+      "description": "Provides the reference genome and gene annotation for the run, either by downloading the genome sequence and gene annotation for the chosen UCSC assembly or by using the user’s FASTA and GTF files. It checks the FASTA and GTF against each other and records the source and checksums of the files used.",
+      "kind": "script",
+      "path": "template_code/prepare_reference.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1792503920445",
+      "name": "Read QC",
+      "description": "Runs FastQC on the raw FASTQ files of every sample and writes the HTML and zip reports, plus a summary table of read counts, read length, GC content and the status of each FastQC module.",
+      "kind": "script",
+      "path": "template_code/read_qc.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1792503626061",
+      "name": "Build Genome Index",
+      "description": "Builds the alignment index for the chosen aligner (HISAT2 or STAR) from the prepared reference, and reuses a previously built index when the reference and tool version match.",
+      "kind": "script",
+      "path": "template_code/build_genome_index.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1792503644142",
+      "name": "Align Reads",
+      "description": "Aligns the trimmed reads of every sample to the genome index with HISAT2 or STAR. It produces sorted, indexed BAM files, alignment statistics and per-sample logs.",
+      "kind": "script",
+      "path": "template_code/align_reads.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1792503679761",
+      "name": "Count Reads",
+      "description": "Counts the aligned reads of every sample over the exons of each gene with GenomicAlignments. The library strandedness (unstranded, forward or reverse) is detected from the reads and the counting follows it. Only the primary alignment of each read is counted. Writes the gene-by-sample raw count matrix, per-sample assignment statistics, and the strandedness evidence.",
+      "kind": "script",
+      "path": "template_code/count_reads.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1792504323979",
+      "name": "QC Summary",
+      "description": "Combines the FastQC reports, the trimming reports, and the alignment logs and flagstat files of every sample into one MultiQC report, and checks which result types the report contains.",
+      "kind": "script",
+      "path": "template_code/qc_summary.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1792503698587",
+      "name": "Normalize Counts",
+      "description": "Estimates DESeq2 size factors from the raw counts and writes the normalized counts. It also draws a PCA plot and a sample-distance plot from variance-stabilized counts, as sample-level quality control.",
+      "kind": "script",
+      "path": "template_code/normalize_counts.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1792503712396",
+      "name": "Differential Expression",
+      "description": "Runs DESeq2 for each contrast in the validated contrast table, using the raw counts and the sample sheet’s covariates. For each contrast it writes the results table, MA, volcano and p-value plots, and an HTML report, plus a summary across contrasts.",
+      "kind": "script",
+      "path": "template_code/differential_expression.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1792503985220",
+      "name": "Final Report",
+      "description": "Assembles the final HTML report from the tables and plots of all earlier nodes: run settings, quality control for reads, trimming, alignment and counting, sample-level plots, and the results of each contrast.",
+      "kind": "script",
+      "path": "template_code/final_report.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1792503285143"
+    },
+    {
+      "from": "node_1792503285143",
+      "to": "node_1792503594468"
+    },
+    {
+      "from": "node_1792503285143",
+      "to": "node_1792503605602"
+    },
+    {
+      "from": "node_1792503605602",
+      "to": "node_1792503626061"
+    },
+    {
+      "from": "node_1792503594468",
+      "to": "node_1792503644142"
+    },
+    {
+      "from": "node_1792503626061",
+      "to": "node_1792503644142"
+    },
+    {
+      "from": "node_1792503644142",
+      "to": "node_1792503679761"
+    },
+    {
+      "from": "node_1792503679761",
+      "to": "node_1792503698587"
+    },
+    {
+      "from": "node_1792503679761",
+      "to": "node_1792503712396"
+    },
+    {
+      "from": "node_1792503285143",
+      "to": "node_1792503920445"
+    },
+    {
+      "from": "node_1792503285143",
+      "to": "node_1792503679761"
+    },
+    {
+      "from": "node_1792503698587",
+      "to": "node_1792503985220"
+    },
+    {
+      "from": "node_1792503712396",
+      "to": "node_1792503985220"
+    },
+    {
+      "from": "node_1792503920445",
+      "to": "node_1792504323979"
+    },
+    {
+      "from": "node_1792503644142",
+      "to": "node_1792504323979"
+    },
+    {
+      "from": "node_1792503594468",
+      "to": "node_1792504323979"
+    },
+    {
+      "from": "node_1792504323979",
+      "to": "node_1792503985220"
+    }
+  ]
+}

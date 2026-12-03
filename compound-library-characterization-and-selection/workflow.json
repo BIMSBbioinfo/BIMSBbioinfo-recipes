@@ -1,0 +1,328 @@
+{
+  "id": "compound-library-characterization-and-selection",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects compound-library inputs and selection settings for diversity-based compound selection. The node accepts a user compound inventory or a public-library query, compound identifier columns, SMILES/database-ID fields, desired subset size, descriptor/fingerprint settings, property constraints, substructure filters, and inventory metadata needed for downstream structure retrieval, standardization, descriptor calculation, clustering, representative selection, plotting, and final reporting.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "LIBRARY_INPUT_MODE": {
+          "value": "compound_file",
+          "description": "Selects input mode. Use compound_file for uploaded/user inventory; use public_query only when starting from a database query."
+        },
+        "COMPOUND_LIBRARY_FILE": {
+          "value": "input/compound_library.tsv",
+          "description": "Main compound inventory table. Contains compound IDs, names, SMILES, PubChem/ChEMBL IDs, supplier/batch metadata, inventory status, amount, plate/well, and project fields."
+        },
+        "COMPOUND_ID_COLUMN": {
+          "value": "compound_id",
+          "description": "Unique compound identifier column in the compound library table."
+        },
+        "COMPOUND_NAME_COLUMN": {
+          "value": "compound_name",
+          "description": "Human-readable compound name column."
+        },
+        "SMILES_COLUMN": {
+          "value": "smiles",
+          "description": "Structure column used for RDKit parsing when available."
+        },
+        "PUBCHEM_CID_COLUMN": {
+          "value": "pubchem_cid",
+          "description": "PubChem CID column used to fetch missing structures/properties."
+        },
+        "CHEMBL_ID_COLUMN": {
+          "value": "chembl_id",
+          "description": "ChEMBL compound ID column used to fetch missing structures/properties."
+        },
+        "INVENTORY_STATUS_COLUMN": {
+          "value": "inventory_status",
+          "description": "Inventory availability field. Important because public database records do not prove physical availability."
+        },
+        "SECTION_PARAMETERS_FILE": {
+          "value": "input/selection_parameters.tsv",
+          "description": "Deterministic settings for subset size, standardization, fingerprint method, clustering method, similarity metric, and tie-breaking seed."
+        },
+        "DESIRED_SUBSET_SIZE": {
+          "value": "12",
+          "description": "Number of diverse representative compounds to select."
+        },
+        "SELECTION_CONSTRAINTS_FILE": {
+          "value": "input/selection_constraints.tsv",
+          "description": "Property and inventory constraints, such as amount, molecular weight, cLogP, HBD/HBA, TPSA, rotatable bonds, and availability."
+        },
+        "SUBSTRUCTURE_FILTERS_FILE": {
+          "value": "input/substructure_filters.tsv",
+          "description": "SMARTS-based structural flags or exclusions, such as aldehydes, acid chlorides, epoxides, isocyanates, azides, and thiols."
+        },
+        "PUBLIC_LIBRARY_QUERY_FILE": {
+          "value": "input/public_library_query.tsv",
+          "description": "Production alternative to COMPOUND_LIBRARY_FILE when LIBRARY_INPUT_MODE = public_query. Defines ChEMBL/PubChem query source, query type, query value, max records, and structure requirements."
+        }
+      }
+    },
+    {
+      "id": "node_1788967121353",
+      "name": "Vsalidate Compound Library Inputs",
+      "description": "Validates compound-library characterization inputs before structure retrieval and descriptor calculation. It checks the selected input mode, compound inventory or public-query file, required compound identifier columns, structure identifier availability, inventory metadata, selection parameters, property constraints, and substructure-filter definitions. It writes validated input copies, effective parameter settings, row-level validation flags, issue reports, and an HTML validation summary for downstream nodes.",
+      "kind": "script",
+      "path": "template_code/vsalidate_compound_library_inputs.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788967142995",
+      "name": "Resolve Missing Structures and Properties",
+      "description": "Resolves compound structures and available basic properties for the validated compound library. It reads the validated compound table, uses user-provided SMILES first, fetches missing structures from PubChem or ChEMBL when identifiers are available, records all fetch attempts, validates resolved SMILES with RDKit when available, calculates basic molecular properties, and writes resolved structure/property tables plus audit reports for downstream standardization and descriptor calculation.",
+      "kind": "script",
+      "path": "template_code/resolve_missing_structures_and_properties.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788967163677",
+      "name": "Standardize and Deduplicate Compounds",
+      "description": "Standardizes the resolved SMILES with RDKit, removes salts/counterions by keeping the largest fragment, neutralizes where possible, generates canonical SMILES and InChIKey identifiers, then marks exact duplicate structures and keeps one representative per duplicate group. It preserves inventory metadata, does not fetch new public data, and writes standardized, deduplicated, duplicate-audit, summary, and HTML report files into the project folders.",
+      "kind": "script",
+      "path": "template_code/standardize_and_deduplicate_compounds.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788967186978",
+      "name": "Calculate Molecular Descriptors",
+      "description": "Calculates RDKit molecular descriptors for each deduplicated compound. It reads the standardized compound library, parses the standardized SMILES, computes physicochemical and drug-likeness descriptors, adds Lipinski-style flags, preserves inventory status, and writes descriptor tables for downstream constraint filtering, clustering, selection, and plotting.",
+      "kind": "script",
+      "path": "template_code/calculate_molecular_descriptors.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788967213379",
+      "name": "Calculate Fingerprints",
+      "description": "Applies the configured inventory, descriptor, and substructure-selection constraints to the deduplicated compound library. It keeps one row per compound, records pass/fail status for every constraint, writes a constraint-ready eligible library, and preserves excluded compounds with explicit reasons so the final selection is auditable.",
+      "kind": "script",
+      "path": "template_code/calculate_fingerprints.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788967201381",
+      "name": "Apply Optional Selection Constraints",
+      "description": "Calculates RDKit Morgan fingerprints for each descriptor-ready compound. It reads the molecular descriptor table, parses the standardized descriptor SMILES, generates reproducible bit-vector fingerprints, stores both compact on-bit indices and a full binary matrix, and writes a manifest describing the fingerprint method used downstream for similarity, clustering, and diversity selection.",
+      "kind": "script",
+      "path": "template_code/apply_optional_selection_constraints.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788967224632",
+      "name": "Compute Similarity Matrix",
+      "description": "Computes pairwise chemical similarity for the constraint-passing compounds. It joins the eligible library to the fingerprint matrix, calculates Tanimoto similarity and distance for every compound pair, writes both long-format pair tables and square matrices, and records nearest-neighbor diversity diagnostics for clustering and representative selection.",
+      "kind": "script",
+      "path": "template_code/compute_similarity_matrix.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788967234433",
+      "name": "Cluster Chemical Space",
+      "description": "Clusters the constraint-passing compounds using the saved Tanimoto distance matrix. It performs deterministic agglomerative clustering, chooses a cluster count based on the desired subset size, assigns each compound to a chemical-space cluster, identifies medoids, summarizes cluster size and diversity, and writes cluster tables for representative selection and plotting.",
+      "kind": "script",
+      "path": "template_code/cluster_chemical_space.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788967279630",
+      "name": "Select Diverse Representatives",
+      "description": "Selects the requested diverse subset from the clustered, constraint-passing compounds. It first chooses one representative per cluster, favoring medoids and inventory-usable compounds, then fills any remaining slots using a max-min diversity rule based on Tanimoto distance. It writes the selected subset, selection rationale, non-selected candidates, and a manifest for plotting and final reporting.",
+      "kind": "script",
+      "path": "template_code/select_diverse_representatives.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788967294100",
+      "name": "Plot Library Characterization Results",
+      "description": "Creates plots and visual summaries for the compound-library characterization workflow. It visualizes descriptor distributions, pass/fail constraints, pairwise similarity, nearest-neighbor similarity, cluster sizes, selected subset coverage, and selected-versus-candidate chemical properties. It writes PNG plots, a plot manifest, and an HTML plot report for the final report node.",
+      "kind": "script",
+      "path": "template_code/plot_library_characterization_results.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1788967303539",
+      "name": "Final Compound Library Report",
+      "description": "Collects the workflow outputs into a final compound-library report. It checks that the required cleaned library, descriptors, fingerprints, constraints, similarity, clustering, selected subset, rationale, and plots exist; copies the most important machine-readable files to final output names; writes a manifest and provenance summary; and builds outputs/report.html as the browsable final result.",
+      "kind": "script",
+      "path": "template_code/final_compound_library_report.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "data_output",
+      "name": "Data Output",
+      "description": "This will be automatically populated as the workflow runs.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_output"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1788967121353"
+    },
+    {
+      "from": "node_1788967121353",
+      "to": "node_1788967142995"
+    },
+    {
+      "from": "node_1788967142995",
+      "to": "node_1788967163677"
+    },
+    {
+      "from": "node_1788967163677",
+      "to": "node_1788967186978"
+    },
+    {
+      "from": "node_1788967186978",
+      "to": "node_1788967201381"
+    },
+    {
+      "from": "node_1788967163677",
+      "to": "node_1788967213379"
+    },
+    {
+      "from": "node_1788967213379",
+      "to": "node_1788967224632"
+    },
+    {
+      "from": "node_1788967201381",
+      "to": "node_1788967234433"
+    },
+    {
+      "from": "node_1788967224632",
+      "to": "node_1788967234433"
+    },
+    {
+      "from": "node_1788967234433",
+      "to": "node_1788967279630"
+    },
+    {
+      "from": "node_1788967279630",
+      "to": "node_1788967294100"
+    },
+    {
+      "from": "node_1788967294100",
+      "to": "node_1788967303539"
+    },
+    {
+      "from": "node_1788967303539",
+      "to": "data_output"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+bioconductor-deseq2>=1.50.2
+r-jsonlite>=2.0.0

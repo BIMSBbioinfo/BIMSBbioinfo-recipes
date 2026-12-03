@@ -1,0 +1,256 @@
+{
+  "id": "multi-pocket-docking-with-pocketvina",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the proteins and the molecules to dock, and the species of the proteins. Structure files and molecule files are referenced by file name.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "test_setup": "#!/usr/bin/env Rscript\n# Writes test_input.json with values for the Data Input variables of the PocketVina docking recipe.\n# No input files are needed: the proteins are resolved by name and the molecules are resolved\n# through PubChem when the recipe runs. Variants:\n#   Rscript generate_test_data_pocketvina.R --proteins \"EGFR,ABL1\" --molecules \"imatinib,gefitinib\"\n#   --proteins   gene symbols, protein names, UniProt accessions, PDB IDs or structure file names, separated by commas\n#   --molecules  drug names, PubChem or ChEMBL IDs or SMILES, separated by commas\n#   --species    species name or NCBI taxonomy ID (default Homo sapiens)\n\nsuppressWarnings(suppressPackageStartupMessages(library(jsonlite)))\n\n# Test data settings\nDEFAULT_PROTEINS  <- \"EGFR\"\nDEFAULT_MOLECULES <- \"osimertinib,gefitinib,erlotinib,lapatinib,afatinib\"\nDEFAULT_SPECIES   <- \"Homo sapiens\"\nOUT_FILE          <- \"test_input.json\"\n\nargs <- commandArgs(trailingOnly = TRUE)\nget_arg <- function(name, default) {\n  hit <- which(args == paste0(\"--\", name))\n  if (length(hit) == 1 && length(args) > hit) args[hit + 1] else default\n}\n\nvalues <- list(\n  PROTEINS  = get_arg(\"proteins\", DEFAULT_PROTEINS),\n  MOLECULES = get_arg(\"molecules\", DEFAULT_MOLECULES),\n  SPECIES   = get_arg(\"species\", DEFAULT_SPECIES)\n)\njsonlite::write_json(values, OUT_FILE, pretty = TRUE, auto_unbox = TRUE)\n\ncount_items <- function(text) length(strsplit(text, \",\")[[1]])\ncat(\"Data Input values written to \", OUT_FILE, \".\\n\", sep = \"\")\ncat(count_items(values$PROTEINS), \" protein(s), \", count_items(values$MOLECULES), \" molecule(s), species \", values$SPECIES, \".\\n\", sep = \"\")",
+      "test_setup_language": "r",
+      "node_type": "data_input",
+      "bindings": {
+        "PROTEINS": {
+          "value": "",
+          "description": "One or several proteins separated by commas. Each is a gene symbol, protein name or UniProt accession, for which the structure is chosen automatically, or a PDB ID, for example 8A27, or the name of a structure file in the recipe root."
+        },
+        "MOLECULES": {
+          "value": "",
+          "description": "Molecules to dock: drug names, PubChem or ChEMBL IDs or SMILES separated by commas, or the name of a CSV or TSV file in the recipe root with the columns name, smiles, pubchem_cid and chembl_id."
+        },
+        "SPECIES": {
+          "value": "Homo sapiens",
+          "description": "Species of the proteins: the species name, for example Homo sapiens or Mus musculus, or its NCBI taxonomy ID."
+        }
+      }
+    },
+    {
+      "id": "data_output",
+      "name": "Data Output",
+      "description": "This will be automatically populated as the workflow runs.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_output"
+    },
+    {
+      "id": "node_1790761182813",
+      "name": "Validate Parameters",
+      "description": "Validates the proteins, molecules and species of the Data Input, recognizes each protein as a gene or protein name, a UniProt accession, a PDB ID or a structure file, and writes the configuration, the resolved parameters and the execution plan used by the other nodes.",
+      "kind": "script",
+      "path": "template_code/validate_parameters.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": true,
+      "troubleshooting_policy": "touch_last",
+      "troubleshooting_reason": "Deterministic checks and the config every other node reads. A failure here almost always means bad input, which should be fixed in the input and not in the node.",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790761193262",
+      "name": "Resolve Protein Structures",
+      "description": "Finds the UniProt entry and the structure of each protein, either an experimental PDB structure or an AlphaFold model chosen automatically, or a PDB entry or structure file given by the user, and writes the structure files and a summary used by the next nodes.",
+      "kind": "script",
+      "path": "template_code/resolve_protein_structures.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790761208835",
+      "name": "Resolve Molecules",
+      "description": "Resolves each molecule to a structure from drug names, PubChem or ChEMBL IDs, SMILES strings or the rows of a molecule file, checks the structures, and writes the table of molecules to dock.",
+      "kind": "script",
+      "path": "template_code/resolve_molecules.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790761221237",
+      "name": "Prepare Receptors",
+      "description": "Prepares the structure of each protein for docking: keeps the chain of the protein, removes waters, ligands and ions, rebuilds missing atoms and short gaps, adds hydrogens at the chosen pH, and stores the prepared receptors for the docking step.",
+      "kind": "script",
+      "path": "template_code/prepare_receptors.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": true,
+      "troubleshooting_policy": "touch_last",
+      "troubleshooting_reason": "Stable cleaning step. Changing it silently changes the receptor, and so every score.",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790761276484",
+      "name": "Run Multi-Pocket Docking",
+      "description": "Docks every molecule into the best pockets of every protein on the GPU with PocketVina, checks the physical validity of the best pose of each pair with PoseBusters, and writes the ranked pairs, all poses and the best poses.",
+      "kind": "script",
+      "path": "template_code/run_multi_pocket_docking.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": true,
+      "troubleshooting_policy": "touch_last",
+      "troubleshooting_reason": "The core result. Its failures usually come from the GPU, memory or the connection, not from the code, and an agent that \"fixes\" it by lowering pockets or skipping the validity check would change the science.",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790761306958",
+      "name": "Rank Docking Results",
+      "description": "Ranks the molecules for each protein by predicted affinity, with ligand efficiency, the preferred pocket and the PoseBusters validity of the best pose, and writes the ranked tables.",
+      "kind": "script",
+      "path": "template_code/rank_docking_results.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": true,
+      "troubleshooting_policy": "touch_last",
+      "troubleshooting_reason": "A thin step over PocketVina's own table. If it fails, the cause is almost always upstream.",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790761320923",
+      "name": "Extract Residue Contacts",
+      "description": "Extracts the protein residues that are in contact with the best pose of each molecule, hydrogen bonds and hydrophobic contacts by distance, and writes the contact tables.",
+      "kind": "script",
+      "path": "template_code/extract_residue_contacts.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790761366420",
+      "name": "Generate Docking Plots",
+      "description": "Draws the docking results for each protein: the predicted affinity of every molecule, the best score in each pocket, ligand efficiency against score, and the residues in contact with each molecule.",
+      "kind": "script",
+      "path": "template_code/generate_docking_plots.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1790761342038",
+      "name": "Compile Output Report",
+      "description": "Assembles the final HTML report from the results of all earlier nodes: the setup, the proteins and molecules, the ranked results with their figures and contacts, and links to the 3D page and the tables.",
+      "kind": "script",
+      "path": "template_code/compile_output_report.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "node_1790761182813",
+      "to": "node_1790761193262"
+    },
+    {
+      "from": "node_1790761182813",
+      "to": "node_1790761208835"
+    },
+    {
+      "from": "node_1790761193262",
+      "to": "node_1790761221237"
+    },
+    {
+      "from": "node_1790761221237",
+      "to": "node_1790761276484"
+    },
+    {
+      "from": "node_1790761208835",
+      "to": "node_1790761276484"
+    },
+    {
+      "from": "node_1790761276484",
+      "to": "node_1790761306958"
+    },
+    {
+      "from": "node_1790761306958",
+      "to": "node_1790761320923"
+    },
+    {
+      "from": "node_1790761320923",
+      "to": "node_1790761342038"
+    },
+    {
+      "from": "node_1790761306958",
+      "to": "node_1790761366420"
+    },
+    {
+      "from": "node_1790761366420",
+      "to": "node_1790761342038"
+    },
+    {
+      "from": "data_input",
+      "to": "node_1790761182813"
+    },
+    {
+      "from": "node_1790761306958",
+      "to": "node_1790761342038"
+    }
+  ]
+}

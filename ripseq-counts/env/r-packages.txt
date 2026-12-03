@@ -1,0 +1,3 @@
+bioconductor-deseq2>=1.50.2
+bioconductor-s4vectors>=0.48.0
+r-jsonlite>=2.0.0

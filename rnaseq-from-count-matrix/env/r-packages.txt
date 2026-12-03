@@ -1,0 +1,7 @@
+r-base>=4.4
+bioconductor-deseq2>=1.46.0
+bioconductor-rtracklayer>=1.66.0
+bioconductor-s4vectors>=0.44.0
+bioconductor-summarizedexperiment>=1.36.0
+r-ggplot2>=4.0.3
+r-jsonlite>=2.0.0

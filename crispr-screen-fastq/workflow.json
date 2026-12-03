@@ -1,0 +1,389 @@
+{
+  "id": "crispr-screen-fastq",
+  "nodes": [
+    {
+      "id": "data_input",
+      "name": "Data Input",
+      "description": "Collects the input files and analysis parameters for a MAGeCK-based pooled CRISPR screen starting from FASTQ reads. The inputs define the FASTQ samples, sgRNA library, sample design, contrasts, control guides, optional benchmark/reference files, and counting/analysis parameters used by downstream nodes.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_input",
+      "bindings": {
+        "FASTQ_MANIFEST": {
+          "value": "input/fastq_manifest.tsv",
+          "description": "Tab-separated table mapping each sample to its FASTQ file. Required columns: sample and fastq."
+        },
+        "LIBRARY_TABLE": {
+          "value": "input/library/sgRNA_library.tsv",
+          "description": "sgRNA library annotation table with guide ID, target gene, guide sequence, and guide category."
+        },
+        "SAMPLE_METADATA": {
+          "value": "input/sample_metadata.tsv",
+          "description": "Sample-level metadata table describing condition, treatment, timepoint, replicate, and batch."
+        },
+        "CONTRASTS": {
+          "value": "input/contrasts.tsv",
+          "description": "Contrast definition table listing treatment and control sample groups for MAGeCK test."
+        },
+        "NEGATIVE_CONTROLS": {
+          "value": "input/library/negative_control_sgrnas.txt",
+          "description": "Optional list of non-targeting or negative-control sgRNAs used for QC and normalization checks."
+        },
+        "POSITIVE_CONTROLS": {
+          "value": "input/library/positive_control_essential_genes.txt",
+          "description": "Optional list of expected positive-control genes used to assess screen behavior."
+        },
+        "GENE_SETS": {
+          "value": "input/reference/gene_sets.gmt",
+          "description": "Optional GMT file with gene sets or pathways for enrichment analysis of CRISPR hits."
+        },
+        "EXPECTED_HITS": {
+          "value": "input/reference/expected_hits.tsv",
+          "description": "Optional benchmark table of expected hits for toy-data validation and recovery checks."
+        },
+        "MAGECK_METHOD": {
+          "value": "test",
+          "description": "MAGeCK analysis mode. Use test for standard treatment-versus-control CRISPR screen analysis."
+        },
+        "NORMALIZATION": {
+          "value": "median",
+          "description": "Normalization method used by MAGeCK/count-table analysis. Median is the standard default."
+        },
+        "FDR_THRESHOLD": {
+          "value": "0.05",
+          "description": "False-discovery-rate threshold used to summarize significant CRISPR hits."
+        },
+        "SGRNA_LENGTH": {
+          "value": "20",
+          "description": "Length of the guide sequence to extract/count from each FASTQ read."
+        },
+        "TRIM_5": {
+          "value": "0",
+          "description": "Number of bases to trim from the 5 prime end before guide matching. Use 0 for this toy dataset."
+        }
+      }
+    },
+    {
+      "id": "node_1782383352354",
+      "name": "Validate CRISPR FASTQ Inputs",
+      "description": "Validates the FASTQ-level input bundle for a MAGeCK-based pooled CRISPR screen. It checks that the FASTQ manifest, sgRNA library, sample metadata, contrasts, optional control/reference files, and key analysis parameters are present and internally consistent. It also inspects FASTQ formatting and writes normalized manifests plus a validation report for downstream nodes.",
+      "kind": "script",
+      "path": "template_code/validate_crispr_fastq_inputs.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782384541059",
+      "name": "Inspect CRISPR FASTQ Reads",
+      "description": "Inspects the validated CRISPR screen FASTQ files before sgRNA counting. It summarizes read depth, read lengths, base composition, quality scores, guide-position sequence properties, and the fraction of reads whose extracted guide sequence matches the sgRNA library. The node writes per-sample QC tables and a compact HTML report for deciding whether the FASTQ files are suitable for MAGeCK count.",
+      "kind": "script",
+      "path": "template_code/inspect_crispr_fastq_reads.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782384689760",
+      "name": "Prepare Sample Design",
+      "description": "Prepares the CRISPR screen sample design from the validated FASTQ input metadata and contrast definitions. It writes a clean sample annotation table, resolved treatment/control sample groups for each contrast, MAGeCK-ready sample labels, and a summary of the experimental design for downstream MAGeCK count and MAGeCK test nodes.",
+      "kind": "script",
+      "path": "template_code/prepare_sample_design.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782384990474",
+      "name": "Prepare MAGeCK Count Library",
+      "description": "Prepares the sgRNA library files required by MAGeCK count. It reads the validated guide library, checks guide IDs, target genes, sequences, sequence length, duplicate guides, duplicate sequences, and optional control-guide membership. It writes a MAGeCK-compatible no-header library file plus annotated library manifests for downstream FASTQ counting and QC.",
+      "kind": "script",
+      "path": "template_code/prepare_mageck_count_library.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782385174421",
+      "name": "Run MAGeCK Count",
+      "description": "Runs MAGeCK count on the validated CRISPR screen FASTQ files. It uses the prepared MAGeCK sgRNA library, sample order from the prepared design, guide-counting parameters from the input node, and writes a raw sgRNA-by-sample count matrix for downstream CRISPR screen analysis.",
+      "kind": "script",
+      "path": "template_code/run_mageck_count.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782385378990",
+      "name": "Standardize sgRNA Count Matrix",
+      "description": "Standardizes the raw sgRNA count matrix produced by MAGeCK count. It verifies sgRNA and gene columns, confirms sample names and sample order against the prepared design, checks that counts are non-negative integers, removes all-zero guides, and writes a clean count table compatible with the downstream CRISPR count-table analysis nodes.",
+      "kind": "script",
+      "path": "template_code/standardize_sgrna_count_matrix.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782385474121",
+      "name": "Validate CRISPR Screen Inputs",
+      "description": "Validates the CRISPR screen count-table inputs generated from FASTQ reads. It checks the standardized sgRNA count matrix, sample metadata, contrast definitions, guide library, optional control guides, gene sets, and expected-hit files. It confirms that counts are non-negative integers, samples match the prepared design, contrasts resolve to valid samples, and guides are represented in the library.",
+      "kind": "script",
+      "path": "template_code/validate_crispr_screen_inputs.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782386159009",
+      "name": "QC sgRNA Count Matrix",
+      "description": "Computes quality-control summaries for the standardized sgRNA count matrix. It reports sample depth, guide detection, zero fractions, count distribution statistics, library category counts, gene-level guide coverage, replicate correlations, and control-guide behavior.",
+      "kind": "script",
+      "path": "template_code/qc_sgrna_count_matrix.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782386337775",
+      "name": "Prepare MAGeCK Inputs",
+      "description": "Prepares MAGeCK test inputs from the standardized sgRNA count matrix and prepared sample design. It writes a MAGeCK-compatible count table, resolves each contrast into treatment and control sample groups, copies validated control sgRNAs when available, and writes command/config manifests for the MAGeCK test node.",
+      "kind": "script",
+      "path": "template_code/prepare_mageck_inputs.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782386522942",
+      "name": "Run MAGeCK Test",
+      "description": "Runs MAGeCK test for each prepared CRISPR screen contrast. It reads the MAGeCK command manifest, executes treatment-versus-control comparisons from the prepared count table, writes one output folder per contrast, captures stdout and stderr logs, checks for expected MAGeCK result files, and writes a run manifest for downstream hit summarization and plotting.",
+      "kind": "script",
+      "path": "template_code/run_mageck_test.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782386730511",
+      "name": "Summarize CRISPR Hits",
+      "description": "Summarizes gene-level MAGeCK test results across all CRISPR screen contrasts. It parses MAGeCK gene summary files, identifies significant negative-selection and positive-selection hits using the configured FDR threshold, ranks top genes per contrast, checks optional expected-hit and positive-control recovery tables, and writes consolidated hit tables plus an HTML summary report.",
+      "kind": "script",
+      "path": "template_code/summarize_crispr_hits.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782387125142",
+      "name": "Plot CRISPR Screen Results",
+      "description": "Creates volcano plots for each MAGeCK contrast using gene summary files and saves them as PNGs. Also compiles the top 10 hits per contrast into a combined TSV.",
+      "kind": "script",
+      "path": "template_code/plot_crispr_screen_results.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782386983768",
+      "name": "Gene Set / Pathway Enrichment",
+      "description": "Tests whether CRISPR screen hit genes are enriched in predefined gene sets or pathways. It reads consolidated MAGeCK hit summaries, separates negative-selection and positive-selection genes for each contrast, parses the input GMT gene-set file, performs hypergeometric enrichment tests, applies Benjamini-Hochberg correction, and writes enrichment tables plus an HTML report.",
+      "kind": "script",
+      "path": "template_code/gene_set___pathway_enrichment.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1782387194874",
+      "name": "Final CRISPR Screen Report Index",
+      "description": "Collects the main outputs from the CRISPR screen count-table workflow and writes a final HTML index plus JSON and TSV manifests. The index links validation reports, sample design files, sgRNA count QC, MAGeCK inputs and outputs, summarized CRISPR hits, expected-hit recovery, pathway enrichment results, and screen plots.",
+      "kind": "script",
+      "path": "template_code/final_crispr_screen_report_index.py",
+      "language": "python",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "data_input",
+      "to": "node_1782383352354"
+    },
+    {
+      "from": "node_1782383352354",
+      "to": "node_1782384541059"
+    },
+    {
+      "from": "node_1782383352354",
+      "to": "node_1782384689760"
+    },
+    {
+      "from": "node_1782383352354",
+      "to": "node_1782384990474"
+    },
+    {
+      "from": "node_1782384689760",
+      "to": "node_1782385174421"
+    },
+    {
+      "from": "node_1782384541059",
+      "to": "node_1782385174421"
+    },
+    {
+      "from": "node_1782384990474",
+      "to": "node_1782385174421"
+    },
+    {
+      "from": "node_1782385174421",
+      "to": "node_1782385378990"
+    },
+    {
+      "from": "node_1782385378990",
+      "to": "node_1782385474121"
+    },
+    {
+      "from": "node_1782385474121",
+      "to": "node_1782386159009"
+    },
+    {
+      "from": "node_1782386159009",
+      "to": "node_1782386337775"
+    },
+    {
+      "from": "node_1782384689760",
+      "to": "node_1782386337775"
+    },
+    {
+      "from": "node_1782386337775",
+      "to": "node_1782386522942"
+    },
+    {
+      "from": "node_1782386522942",
+      "to": "node_1782386730511"
+    },
+    {
+      "from": "node_1782386730511",
+      "to": "node_1782386983768"
+    },
+    {
+      "from": "node_1782386522942",
+      "to": "node_1782387125142"
+    },
+    {
+      "from": "node_1782387125142",
+      "to": "node_1782387194874"
+    },
+    {
+      "from": "node_1782386983768",
+      "to": "node_1782387194874"
+    },
+    {
+      "from": "node_1782386159009",
+      "to": "node_1782387194874"
+    }
+  ]
+}

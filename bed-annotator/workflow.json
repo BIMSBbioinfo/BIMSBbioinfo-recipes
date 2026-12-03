@@ -1,0 +1,139 @@
+{
+  "id": "bed-annotator",
+  "nodes": [
+    {
+      "id": "node_input",
+      "name": "Data Input",
+      "description": "Collects one or more BED files of genomic intervals and the genome assembly they were generated on. All other settings use built-in defaults.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "test_setup": "# Mock BED file (tab-delimited) with columns: chrom, start, end (0‑based start)\n# Replace or edit the placeholder lines below as needed\nbed_content <- \"chr1\\t1000\\t2000\\nchr2\\t1500\\t2500\\nchrX\\t5000\\t6000\\n\"\nwriteLines(bed_content, \"mock_intervals.bed\")\n\n# Parameter: genome assembly (e.g., hg38, hg19, mm10)\ngenome_assembly <- \"hg38\"\n\n# Assemble the test input list matching the expected slots\ntest_input <- list(\n  GENOME_ASSEMBLY = genome_assembly,\n  BED_FILE = \"mock_intervals.bed\"\n)\n\n# Write test_input.json (pretty‑printed)\njsonlite::write_json(test_input, \"test_input.json\", pretty = TRUE, auto_unbox = TRUE)",
+      "test_setup_language": "r",
+      "node_type": "data_input",
+      "bindings": {
+        "GENOME_ASSEMBLY": {
+          "value": "hg38",
+          "description": "Genome assembly the BED coordinates were generated on (e.g. hg38, hg19, mm10). A mismatch is not reliably detected and gives wrong annotations."
+        },
+        "BED_FILE": {
+          "value": "",
+          "description": "BED file of genomic intervals to annotate, located in the recipe root. Enter its filename. Tab-delimited, with chrom, start and end in the first three columns and 0-based start. Extra columns are allowed."
+        },
+        "CUSTOM_ANNOTATION_FILE": {
+          "value": "",
+          "description": "Optional. Gene annotation (GTF or GFF3) for a genome that is not available from a database, in the recipe root. When provided, it replaces GENOME_ASSEMBLY. Chromosome or contig names must match those in the BED file. It must contain exon features linked to transcripts."
+        }
+      }
+    },
+    {
+      "id": "data_output",
+      "name": "Data Output",
+      "description": "This will be automatically populated as the workflow runs.",
+      "kind": "manual",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "node_type": "data_output"
+    },
+    {
+      "id": "node_1780394930599",
+      "name": "Validate BED",
+      "description": "Checks each BED file for malformed rows, writes one validation report per file, and produces a cleaned interval table for downstream nodes.",
+      "kind": "script",
+      "path": "template_code/validate_bed.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1791901507882",
+      "name": "Prepare Annotation",
+      "description": "Resolves the gene annotation for the chosen genome and builds the reduced exon, intron and TSS ranges used for overlap. It also records which annotation was used.",
+      "kind": "script",
+      "path": "template_code/prepare_annotation.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1780401426903",
+      "name": "Transcript Overlap",
+      "description": "Assigns each validated interval to TSS, exon, intron or other, using the prepared annotation, and writes a per-interval table and a category summary.",
+      "kind": "script",
+      "path": "template_code/transcript_overlap.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    },
+    {
+      "id": "node_1780403582429",
+      "name": "Overlap Visualization",
+      "description": "Plots the percentage of intervals assigned to TSS, exon, intron and other as a bar chart, and writes the percentages as a table.",
+      "kind": "script",
+      "path": "template_code/overlap_visualization.R",
+      "language": "r",
+      "expects": [],
+      "produces": [],
+      "external_inputs": [],
+      "helper_dependency_ids": [],
+      "warnings": [],
+      "is_core": false,
+      "troubleshooting_policy": "normal",
+      "self_correct": false,
+      "node_type": "compute"
+    }
+  ],
+  "edges": [
+    {
+      "from": "node_1780401426903",
+      "to": "node_1780403582429"
+    },
+    {
+      "from": "node_1780394930599",
+      "to": "node_1780401426903"
+    },
+    {
+      "from": "node_input",
+      "to": "node_1780394930599"
+    },
+    {
+      "from": "node_input",
+      "to": "node_1791901507882"
+    },
+    {
+      "from": "node_1791901507882",
+      "to": "node_1780401426903"
+    }
+  ]
+}

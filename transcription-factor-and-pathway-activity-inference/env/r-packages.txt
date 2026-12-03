@@ -1,0 +1,3 @@
+r-decoupler
+r-jsonlite>=2.0.0
+r-omnipathr
