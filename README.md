@@ -2,42 +2,7 @@
 
 Analysis recipes for Rolv, the research companion developed in the Akalin lab, written and maintained by the bioinformatics group at the BIMSB (Max Delbrück Center, Berlin).
 
-A recipe is a reproducible analysis written as a graph of nodes. Every node has its own code and a description, the inputs are collected in a single Data Input node, and the software each recipe needs is listed in its `env/` files. A user can describe a task in Rolv's chat, and the agent suggests the recipes that match it.
-
-## Recipes
-
-28 recipes. Each folder is one recipe, in the format that Rolv exports.
-
-| Recipe | Steps |
-| --- | --- |
-| [BED Annotator](bed-annotator/) | 6 |
-| [BSseq FASTQ](bsseq-fastq/) | 19 |
-| [Cancer Drug Target Prioritization](cancer-drug-target-prioritization/) | 31 |
-| [Compound-library Characterization and Selection](compound-library-characterization-and-selection/) | 13 |
-| [Compound Similarity and Analog Discovery](compound-similarity-and-analog-discovery/) | 19 |
-| [CRISPR Screen Counts](crispr-screen-counts/) | 10 |
-| [CRISPR Screen FASTQ](crispr-screen-fastq/) | 15 |
-| [Gene-set Overrepresentation Analysis](gene-set-overrepresentation-analysis/) | 11 |
-| [Germline VCF Annotation](germline-vcf-annotation/) | 13 |
-| [Long-read Counts](long-read-counts/) | 13 |
-| [Long-read FASTQ](long-read-fastq/) | 20 |
-| [Multi-pocket docking with PocketVina](multi-pocket-docking-with-pocketvina/) | 11 |
-| [PiGx RNAseq from count matrix](pigx-rnaseq-from-count-matrix/) | 6 |
-| [PiGx RNAseq from FASTQ](pigx-rnaseq-from-fastq/) | 18 |
-| [Protein Expression Quantification](protein-expression-quantification/) | 10 |
-| [Riboseq](riboseq/) | 26 |
-| [RIPseq Counts](ripseq-counts/) | 10 |
-| [RIPseq FASTQ](ripseq-fastq/) | 20 |
-| [RNAseq from count matrix](rnaseq-from-count-matrix/) | 6 |
-| [RNAseq from FASTQ](rnaseq-from-fastq/) | 13 |
-| [SARS-CoV-2 Wastewater Surveillance FASTQ](sars-cov-2-wastewater-surveillance-fastq/) | 20 |
-| [SmallRNAseq](smallrnaseq/) | 21 |
-| [Somatic Cancer VCF Annotation](somatic-cancer-vcf-annotation/) | 14 |
-| [Structural VCF Annotation](structural-vcf-annotation/) | 14 |
-| [Target ChEMBL Lookup and Analog Discovery](target-chembl-lookup-and-analog-discovery/) | 7 |
-| [Target-to-compound Identification](target-to-compound-identification/) | 15 |
-| [Transcription-factor and Pathway-activity Inference](transcription-factor-and-pathway-activity-inference/) | 16 |
-| [VCF Annotation](vcf-annotation/) | 11 |
+A recipe is a reproducible analysis written as a graph of nodes. Every node has its own code and a description, the inputs are collected in a single Data Input node, and the software each recipe needs is listed in its `env/` files. Each folder of this repository is one recipe, in the format that Rolv exports. A user can describe a task in Rolv's chat, and the agent suggests the recipes that match it.
 
 ## What is in a recipe folder
 
